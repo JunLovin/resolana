@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { loadElevation } from './dem.ts';
 import { around } from './geo.ts';
-import { AZIMUTH_BINS, HORIZON_REACH, horizonProfile } from './horizon.ts';
+import { AZIMUTH_BINS, HORIZON_REACH, terrainHorizon } from './horizon.ts';
 import { typicalYear } from './pvgis.ts';
 import { irradiation, PERFORMANCE_RATIO, sunPath } from './solar.ts';
 
@@ -25,7 +25,7 @@ const [elevationAt, { hours }] = await Promise.all([
   loadElevation(around(lat, lon, HORIZON_REACH)),
   typicalYear(lat, lon),
 ]);
-const horizon = horizonProfile(elevationAt, lat, lon);
+const horizon = terrainHorizon(elevationAt, lat, lon);
 const path = sunPath(hours, lat, lon);
 const open = irradiation(path, new Float64Array(AZIMUTH_BINS));
 const shaded = irradiation(path, horizon);

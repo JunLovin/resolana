@@ -1,10 +1,8 @@
 import { RAD } from './geo.ts';
-import { AZIMUTH_BINS } from './horizon.ts';
+import { AZIMUTH_BINS, BIN_WIDTH } from './horizon.ts';
 import { sunPosition } from './sun.ts';
 
 export const PERFORMANCE_RATIO = 0.78;
-
-const BIN_WIDTH = 360 / AZIMUTH_BINS;
 
 export type HourlyIrradiance = { time: number; global: number; diffuse: number };
 

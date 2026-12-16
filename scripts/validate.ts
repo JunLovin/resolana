@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { loadElevation } from '../src/dem.ts';
 import { around } from '../src/geo.ts';
-import { AZIMUTH_BINS, HORIZON_REACH, horizonProfile } from '../src/horizon.ts';
+import { AZIMUTH_BINS, HORIZON_REACH, terrainHorizon } from '../src/horizon.ts';
 import { horizon as pvgisHorizon, typicalYear } from '../src/pvgis.ts';
 import { type HourlyIrradiance, irradiation, sunPath } from '../src/solar.ts';
 
@@ -54,7 +54,7 @@ for (const { name, lat, lon } of PLACES) {
   }
 
   const path = sunPath(open.hours, lat, lon);
-  const ours = horizonProfile(elevationAt, lat, lon);
+  const ours = terrainHorizon(elevationAt, lat, lon);
   const unshaded = irradiation(path, new Float64Array(AZIMUTH_BINS));
   const shaded = irradiation(path, ours);
   const pvgisBeam = beamOf(shadedByPvgis.hours);
