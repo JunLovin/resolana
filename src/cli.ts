@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { loadElevation } from './dem.ts';
-import { around } from './geo.ts';
+import { grow } from './geo.ts';
 import { AZIMUTH_BINS, HORIZON_REACH, terrainHorizon } from './horizon.ts';
 import { typicalYear } from './pvgis.ts';
 import { irradiation, PERFORMANCE_RATIO, sunPath } from './solar.ts';
@@ -22,7 +22,7 @@ if (positionals[0] !== 'point' || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 1
 }
 
 const [elevationAt, { hours }] = await Promise.all([
-  loadElevation(around(lat, lon, HORIZON_REACH)),
+  loadElevation(grow({ south: lat, west: lon, north: lat, east: lon }, HORIZON_REACH)),
   typicalYear(lat, lon),
 ]);
 const horizon = terrainHorizon(elevationAt, lat, lon);

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { loadElevation } from '../src/dem.ts';
-import { around } from '../src/geo.ts';
+import { grow } from '../src/geo.ts';
 import { AZIMUTH_BINS, HORIZON_REACH, terrainHorizon } from '../src/horizon.ts';
 import { horizon as pvgisHorizon, typicalYear } from '../src/pvgis.ts';
 import { type HourlyIrradiance, irradiation, sunPath } from '../src/solar.ts';
@@ -21,13 +21,13 @@ const PLACES = [
 
 const lats = PLACES.map((place) => place.lat);
 const lons = PLACES.map((place) => place.lon);
-const southWest = around(Math.min(...lats), Math.min(...lons), HORIZON_REACH);
-const northEast = around(Math.max(...lats), Math.max(...lons), HORIZON_REACH);
-const elevationAt = await loadElevation({
-  ...southWest,
-  north: northEast.north,
-  east: northEast.east,
-});
+const places = {
+  south: Math.min(...lats),
+  west: Math.min(...lons),
+  north: Math.max(...lats),
+  east: Math.max(...lons),
+};
+const elevationAt = await loadElevation(grow(places, HORIZON_REACH));
 
 const beamOf = (hours: HourlyIrradiance[]) =>
   hours.reduce((sum, hour) => sum + Math.max(0, hour.global - hour.diffuse) / 1000, 0);

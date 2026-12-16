@@ -1,18 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { syntheticYear } from './fixtures/synthetic-year.ts';
 import { AZIMUTH_BINS } from './horizon.ts';
-import { type HourlyIrradiance, irradiation, sunPath } from './solar.ts';
+import { irradiation, sunPath } from './solar.ts';
 import { sunPosition } from './sun.ts';
 
 const LAT = -0.22;
 const LON = -78.51;
-const HOUR_MS = 3_600_000;
 
-const year: HourlyIrradiance[] = Array.from({ length: 8760 }, (_, index) => {
-  const time = Date.UTC(2023, 0, 1) + (index + 0.5) * HOUR_MS;
-  const sine = Math.max(0, Math.sin((sunPosition(time, LAT, LON).altitude * Math.PI) / 180));
-  return { time, global: 1000 * sine, diffuse: 300 * sine };
-});
+const year = syntheticYear(LAT, LON);
 const path = sunPath(year, LAT, LON);
 const totalBeam = year.reduce((sum, hour) => sum + (hour.global - hour.diffuse) / 1000, 0);
 const totalDiffuse = year.reduce((sum, hour) => sum + hour.diffuse / 1000, 0);
