@@ -1,13 +1,18 @@
 import { createHash } from 'node:crypto';
-import { openAsBlob } from 'node:fs';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdirSync, openAsBlob } from 'node:fs';
+import { rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+
+export function cacheFile(key: string, extension = '', directory = '.cache') {
+  mkdirSync(directory, { recursive: true });
+  return join(directory, `${createHash('sha256').update(key).digest('hex')}${extension}`);
+}
 
 export async function download(
   url: string,
   directory = '.cache',
 ): Promise<ArrayBuffer | undefined> {
-  const file = join(directory, createHash('sha256').update(url).digest('hex'));
+  const file = cacheFile(url, '', directory);
   const cached = await read(file);
   if (cached) return cached;
 
@@ -16,7 +21,6 @@ export async function download(
   if (!response.ok) throw new Error(`${url} answered ${response.status}: ${await response.text()}`);
 
   const bytes = await response.arrayBuffer();
-  await mkdir(directory, { recursive: true });
   await writeFile(`${file}.partial`, new Uint8Array(bytes));
   await rename(`${file}.partial`, file);
   return bytes;
