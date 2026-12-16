@@ -1,5 +1,8 @@
 # Resolana
 
+[![CI](https://github.com/JunLovin/resolana/actions/workflows/ci.yml/badge.svg)](https://github.com/JunLovin/resolana/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 How much solar energy can a roof in Quito produce? Resolana answers from open data: the terrain around it, the sun's path over it and a typical year of weather.
 
 In Quito, _resolana_ is the sun that burns through the clouds.

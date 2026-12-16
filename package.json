@@ -3,6 +3,10 @@
   "version": "0.1.0",
   "description": "How much solar energy a roof can produce, from open terrain and weather data",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JunLovin/resolana.git"
+  },
   "type": "module",
   "private": true,
   "packageManager": "pnpm@11.3.0",
