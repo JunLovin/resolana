@@ -1,0 +1,67 @@
+import { RAD } from './geo.ts';
+import { AZIMUTH_BINS } from './horizon.ts';
+import { sunPosition } from './sun.ts';
+
+export const PERFORMANCE_RATIO = 0.78;
+
+const BIN_WIDTH = 360 / AZIMUTH_BINS;
+
+export type HourlyIrradiance = { time: number; global: number; diffuse: number };
+
+export type SunPath = {
+  diffuse: number;
+  bins: { altitudes: Float64Array; beamAbove: Float64Array }[];
+};
+
+export type Irradiation = { beam: number; diffuse: number };
+
+export function sunPath(hours: HourlyIrradiance[], lat: number, lon: number): SunPath {
+  const sunlit: { altitude: number; beam: number }[][] = Array.from(
+    { length: AZIMUTH_BINS },
+    () => [],
+  );
+  let diffuse = 0;
+
+  for (const hour of hours) {
+    diffuse += hour.diffuse / 1000;
+    const beam = (hour.global - hour.diffuse) / 1000;
+    if (beam <= 0) continue;
+    const { azimuth, altitude } = sunPosition(hour.time, lat, lon);
+    sunlit[Math.round(azimuth / BIN_WIDTH) % AZIMUTH_BINS].push({ altitude, beam });
+  }
+
+  return {
+    diffuse,
+    bins: sunlit.map((hoursInBin) => {
+      hoursInBin.sort((a, b) => a.altitude - b.altitude);
+      const altitudes = Float64Array.from(hoursInBin, (hour) => hour.altitude);
+      const beamAbove = new Float64Array(hoursInBin.length + 1);
+      for (let i = hoursInBin.length - 1; i >= 0; i--) {
+        beamAbove[i] = beamAbove[i + 1] + hoursInBin[i].beam;
+      }
+      return { altitudes, beamAbove };
+    }),
+  };
+}
+
+export function irradiation(path: SunPath, horizon: ArrayLike<number>): Irradiation {
+  let beam = 0;
+  let openSky = 0;
+  path.bins.forEach(({ altitudes, beamAbove }, bin) => {
+    const angle = horizon[bin];
+    beam += beamAbove[firstAbove(altitudes, angle)];
+    openSky += Math.cos(angle * RAD) ** 2;
+  });
+  return { beam, diffuse: (path.diffuse * openSky) / AZIMUTH_BINS };
+}
+
+function firstAbove(sorted: Float64Array, value: number) {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (sorted[middle] > value) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
