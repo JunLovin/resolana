@@ -75,3 +75,13 @@ export function capacity(roofArea: number) {
 export function panelsOn(roofArea: number) {
   return Math.floor((roofArea * USABLE_ROOF_SHARE) / PANEL_AREA);
 }
+
+export function daylight(hours: HourlyIrradiance[], lon: number) {
+  const offset = Math.round(lon / 15);
+  const shares = new Array<number>(24).fill(0);
+  for (const { time, global } of hours) {
+    shares[(new Date(time).getUTCHours() + offset + 24) % 24] += global;
+  }
+  const total = shares.reduce((sum, share) => sum + share, 0);
+  return shares.map((share) => share / total);
+}
