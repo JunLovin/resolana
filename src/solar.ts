@@ -5,6 +5,8 @@ import { sunPosition } from './sun.ts';
 export const PERFORMANCE_RATIO = 0.78;
 export const USABLE_ROOF_SHARE = 0.6;
 export const PEAK_POWER_PER_PANEL_M2 = 0.2;
+export const PANEL_PEAK_POWER = 0.4;
+const PANEL_AREA = PANEL_PEAK_POWER / PEAK_POWER_PER_PANEL_M2;
 
 export type HourlyIrradiance = { time: number; global: number; diffuse: number };
 
@@ -68,4 +70,8 @@ function firstAbove(sorted: Float64Array, value: number) {
 
 export function capacity(roofArea: number) {
   return roofArea * USABLE_ROOF_SHARE * PEAK_POWER_PER_PANEL_M2;
+}
+
+export function panelsOn(roofArea: number) {
+  return Math.floor((roofArea * USABLE_ROOF_SHARE) / PANEL_AREA);
 }
