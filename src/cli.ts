@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { mapCity } from './city.ts';
+import { mapCity, percentiles } from './city.ts';
 import { loadElevation } from './dem.ts';
 import { type Bounds, grow } from './geo.ts';
 import { AZIMUTH_BINS, HORIZON_REACH, terrainHorizon } from './horizon.ts';
@@ -9,7 +9,7 @@ import { capacity, irradiation, PERFORMANCE_RATIO, sunPath, USABLE_ROOF_SHARE } 
 
 const USAGE = `Usage:
   resolana point --lat=<degrees> --lon=<degrees>
-  resolana city --bbox=<west,south,east,north> [--out=roofs.pmtiles]`;
+  resolana city --bbox=<west,south,east,north> [--out=data/city]`;
 const BLOCKS = '▁▂▃▄▅▆▇█';
 const SPARKLINE_CEILING = 45;
 const LARGEST_CITY = 1;
@@ -20,7 +20,7 @@ const { positionals, values } = parseArgs({
     lat: { type: 'string' },
     lon: { type: 'string' },
     bbox: { type: 'string' },
-    out: { type: 'string', default: 'roofs.pmtiles' },
+    out: { type: 'string', default: 'data/city' },
   },
 });
 
@@ -79,12 +79,10 @@ Yield        ${number(total * PERFORMANCE_RATIO)} kWh per kWp a year
 }
 
 async function city(bounds: Bounds, output: string) {
-  const { release, buildings, roofs, seconds, bytes } = await mapCity(bounds, output);
+  const { summary, buildings, roofs, tiles, seconds, bytes } = await mapCity(bounds, output);
+  const { release, yieldPercentiles: yields } = summary;
   const sources = Object.groupBy(buildings, (building) => building.source);
-  const yields = Float64Array.from(roofs, (roof) => roof.specificYield).sort();
-  const shades = Float64Array.from(roofs, (roof) => roof.shade).sort();
-  const quantile = (sorted: Float64Array, share: number) =>
-    sorted[Math.floor(share * (sorted.length - 1))];
+  const shades = percentiles(roofs.map((roof) => roof.shade));
   const peakPower = roofs.reduce((sum, roof) => sum + capacity(roof.area), 0);
   const energy = roofs.reduce((sum, roof) => sum + capacity(roof.area) * roof.specificYield, 0);
 
@@ -92,9 +90,9 @@ async function city(bounds: Bounds, output: string) {
 ${number(buildings.length)} buildings from Overture ${release} · roofs assessed in ${number(seconds.roofs)} s · ${number(seconds.total)} s in all
 
 Heights      ${number(sources.height?.length ?? 0)} measured · ${number(sources.floors?.length ?? 0)} from floors · ${number(sources.assumed?.length ?? 0)} assumed at ${ASSUMED_FLOORS} floors
-Yield        median ${number(quantile(yields, 0.5))} kWh per kWp a year · middle 80% ${number(quantile(yields, 0.1))} to ${number(quantile(yields, 0.9))}
-Shade        median ${number(quantile(shades, 0.5) * 100, 1)}% · ${number(shades.filter((shade) => shade > 0.1).length)} roofs lose more than 10%
+Yield        median ${number(yields[50])} kWh per kWp a year · middle 80% ${number(yields[10])} to ${number(yields[90])}
+Shade        median ${number(shades[50] * 100, 1)}% · ${number(roofs.filter((roof) => roof.shade > 0.1).length)} roofs lose more than 10%
 Potential    ${number(peakPower / 1000)} MWp on ${USABLE_ROOF_SHARE * 100}% of the roof area · ${number(energy / 1e6)} GWh a year
-Tiles        ${output} · ${number(bytes / 1e6, 1)} MB
+Tiles        ${tiles} · ${number(bytes / 1e6, 1)} MB
 `);
 }

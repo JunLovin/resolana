@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { rm, stat } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
@@ -11,7 +12,7 @@ import { HORIZON_REACH } from './horizon.ts';
 import { type Building, loadBuildings } from './overture.ts';
 import { typicalYear } from './pvgis.ts';
 import { assessRoofs, type ClimateAt, type Roof } from './roofs.ts';
-import { type SunPath, sunPath } from './solar.ts';
+import { daylight, type SunPath, sunPath } from './solar.ts';
 
 export const CLIMATE_STEP = 0.05;
 
@@ -21,32 +22,49 @@ const ATTRIBUTION = [
   'Climate: PVGIS, European Union',
 ].join(' · ');
 
+export type CitySummary = {
+  release: string;
+  roofs: number;
+  yieldPercentiles: number[];
+  daylight: number[];
+};
+
 export async function mapCity(bounds: Bounds, output: string) {
   const started = performance.now();
-  const [{ release, buildings }, elevationAt, climateAt] = await Promise.all([
+  const [{ release, buildings }, elevationAt, climate] = await Promise.all([
     loadBuildings(bounds),
     loadElevation(grow(bounds, HORIZON_REACH)),
     loadClimate(bounds),
   ]);
 
   const assessing = performance.now();
-  const roofs = assessRoofs(buildings, elevationAt, climateAt);
+  const roofs = assessRoofs(buildings, elevationAt, climate.climateAt);
   const assessed = performance.now();
 
+  const tiles = `${output}.pmtiles`;
   const features = cacheFile(`roofs ${output}`, '.geojsonseq');
+  await mkdir(dirname(output), { recursive: true });
   try {
     await pipeline(Readable.from(lines(buildings, roofs)), createWriteStream(features));
-    await tile(features, output);
+    await tile(features, tiles);
   } finally {
     await rm(features, { force: true });
   }
+  const summary: CitySummary = {
+    release,
+    roofs: roofs.length,
+    yieldPercentiles: percentiles(roofs.map((roof) => roof.specificYield)).map(Math.round),
+    daylight: climate.daylight,
+  };
+  await writeFile(`${output}.json`, JSON.stringify(summary));
 
   return {
-    release,
+    summary,
     buildings,
     roofs,
+    tiles,
     seconds: { total: (performance.now() - started) / 1000, roofs: (assessed - assessing) / 1000 },
-    bytes: (await stat(output)).size,
+    bytes: (await stat(tiles)).size,
   };
 }
 
@@ -64,6 +82,7 @@ export function climateLookup(bounds: Bounds, paths: Map<string, SunPath>): Clim
 
 async function loadClimate(bounds: Bounds) {
   const paths = new Map<string, SunPath>();
+  const days: number[][] = [];
   for (
     let lat = snap(bounds.south, CLIMATE_STEP);
     lat <= bounds.north + CLIMATE_STEP / 2;
@@ -76,9 +95,21 @@ async function loadClimate(bounds: Bounds) {
     ) {
       const { hours } = await typicalYear(lat, lon);
       paths.set(cellKey(lat, lon), sunPath(hours, lat, lon));
+      days.push(daylight(hours, lon));
     }
   }
-  return climateLookup(bounds, paths);
+  return {
+    climateAt: climateLookup(bounds, paths),
+    daylight: days[0].map((_, hour) => days.reduce((sum, day) => sum + day[hour], 0) / days.length),
+  };
+}
+
+export function percentiles(values: number[]) {
+  const sorted = Float64Array.from(values).sort();
+  return Array.from(
+    { length: 101 },
+    (_, percent) => sorted[Math.round((percent / 100) * (sorted.length - 1))],
+  );
 }
 
 const cellKey = (lat: number, lon: number) =>
