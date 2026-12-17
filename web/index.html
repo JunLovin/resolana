@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Resolana: el sol en cada techo de Quito</title>
+    <meta
+      name="description"
+      content="Cuántos paneles solares caben en cada techo de Quito, cuánta energía darían y cuántas horas de luz te dejarían en un apagón."
+    />
+    <meta name="theme-color" content="#0c1330" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c1330'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23ffd257'/%3E%3C/svg%3E"
+    />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <div id="map"></div>
+
+    <aside class="panel">
+      <header class="brand">
+        <h1>Resolana</h1>
+        <p class="tagline">La energía que el sol deja en cada techo de Quito.</p>
+      </header>
+
+      <section id="intro" class="intro">
+        <p>
+          Toca un techo para ver cuántos paneles caben, cuánto producirían y cuántas horas
+          te darían luz en un apagón.
+        </p>
+        <p class="quiet">
+          <span id="roof-count"></span> techos, cada uno con las sombras de sus vecinos y
+          de las montañas.
+        </p>
+        <p id="error" class="error" hidden>
+          No se pudieron cargar los techos. Revisa tu conexión y recarga la página.
+        </p>
+      </section>
+
+      <section id="roof" class="roof" hidden>
+        <div class="roof-head">
+          <h2>Este techo</h2>
+          <button id="close" class="close" type="button" aria-label="Cerrar">×</button>
+        </div>
+        <p id="facts" class="quiet"></p>
+
+        <div class="figures">
+          <p><strong id="fits"></strong> paneles caben</p>
+          <p><strong id="energy"></strong> <span id="energy-unit"></span></p>
+        </div>
+        <p id="per-panel"></p>
+        <p id="shade" class="quiet"></p>
+
+        <form id="home" class="home">
+          <h3>Tu casa</h3>
+          <label class="use">
+            <span>Consumo al mes</span>
+            <input name="use" type="number" inputmode="numeric" min="1" step="1" value="150" />
+            <span>kWh</span>
+          </label>
+          <p class="quiet">Está en tu planilla de luz.</p>
+          <p id="coverage" aria-live="polite"></p>
+
+          <h3>Si se va la luz</h3>
+          <fieldset class="choice">
+            <legend>Batería</legend>
+            <label><input type="radio" name="battery" value="0" checked /><span class="option">Sin batería</span></label>
+            <label><input type="radio" name="battery" value="5" /><span class="option">5 kWh</span></label>
+            <label><input type="radio" name="battery" value="10" /><span class="option">10 kWh</span></label>
+          </fieldset>
+          <p id="blackout" class="blackout" aria-live="polite"></p>
+          <div id="day" class="day" role="img"></div>
+          <div class="hours" aria-hidden="true">
+            <span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span>
+          </div>
+          <ul class="sources">
+            <li class="from-sun">Sol</li>
+            <li class="from-battery">Batería</li>
+            <li class="from-nothing">Sin luz</li>
+          </ul>
+          <p class="quiet">
+            Supone un inversor híbrido, el mismo consumo a toda hora y días de sol promedio, con un
+            apagón que ya lleva semanas.
+          </p>
+        </form>
+      </section>
+
+      <figure class="key">
+        <figcaption>Lo que daría un panel de 400 W en un año, en kWh</figcaption>
+        <div id="scale" class="scale"></div>
+        <div id="scale-values" class="scale-values"></div>
+        <div class="scale-ends"><span>Más sombra</span><span>Más sol</span></div>
+      </figure>
+    </aside>
+  </body>
+</html>
