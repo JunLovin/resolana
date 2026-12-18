@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { cacheFile } from './cache.ts';
+import { daySun, KEY_DAYS } from './day.ts';
 import { loadElevation } from './dem.ts';
 import { type Bounds, grow, snap } from './geo.ts';
 import { HORIZON_REACH } from './horizon.ts';
@@ -37,8 +38,11 @@ export async function mapCity(bounds: Bounds, output: string) {
     loadClimate(bounds),
   ]);
 
+  const lat = (bounds.south + bounds.north) / 2;
+  const lon = (bounds.west + bounds.east) / 2;
+  const days = KEY_DAYS.map((day) => daySun(day, lat, lon));
   const assessing = performance.now();
-  const roofs = assessRoofs(buildings, elevationAt, climate.climateAt);
+  const roofs = assessRoofs(buildings, elevationAt, climate.climateAt, days);
   const assessed = performance.now();
 
   const tiles = `${output}.pmtiles`;
