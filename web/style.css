@@ -88,6 +88,17 @@ p {
   outline-offset: 2px;
 }
 
+.credit {
+  margin: 14px 0 0;
+  color: var(--mist);
+  font-size: 12px;
+}
+
+.credit a {
+  color: var(--ink);
+  text-underline-offset: 2px;
+}
+
 .tagline {
   margin: 8px 0 0;
   color: var(--mist);
