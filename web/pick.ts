@@ -1,6 +1,10 @@
+import { VectorTile } from '@mapbox/vector-tile';
 import { type Map as MapLibre, MercatorCoordinate, type PointLike } from 'maplibre-gl';
-import { RAD } from '../src/geo.ts';
+import { PbfReader } from 'pbf';
+import type { PMTiles } from 'pmtiles';
+import { type Bounds, RAD } from '../src/geo.ts';
 import { firstHit, type Point3, type Prism } from '../src/ray.ts';
+import { ROOFS } from './basemap.ts';
 import type { RoofProperties } from './panel.ts';
 
 const TILE_SIZE = 512;
@@ -8,9 +12,14 @@ const TALLEST = 250;
 
 export type Roof = { id: number; properties: RoofProperties };
 
-export function roofAt(map: MapLibre, point: PointLike): Roof | undefined {
+export async function roofAt(
+  map: MapLibre,
+  archive: PMTiles,
+  point: PointLike,
+): Promise<Roof | undefined> {
   const spot = map.unproject(point);
   const ground = MercatorCoordinate.fromLngLat(spot, map.queryTerrainElevation(spot) ?? 0);
+  if (!drawnAt(map, ground)) return undefined;
   const camera = cameraPosition(map);
   const share = (TALLEST * ground.meterInMercatorCoordinateUnits()) / (camera.z - ground.z);
   const far = new MercatorCoordinate(
@@ -26,9 +35,7 @@ export function roofAt(map: MapLibre, point: PointLike): Roof | undefined {
 
   const roofs: Roof[] = [];
   const prisms: Prism[] = [];
-  for (const { geometry, id, properties } of map.querySourceFeatures('roofs', {
-    sourceLayer: 'roofs',
-  })) {
+  for (const { geometry, id, properties } of await featuresIn(archive, reach)) {
     if (typeof id !== 'number') continue;
     const polygons: number[][][][] =
       geometry.type === 'Polygon'
@@ -65,6 +72,40 @@ export function roofAt(map: MapLibre, point: PointLike): Roof | undefined {
   return roofs[firstHit(camera, ground, prisms)];
 }
 
+function drawnAt(map: MapLibre, { x, y }: MercatorCoordinate) {
+  const tiles = map.style.tileManagers[ROOFS.source];
+  return tiles.getRenderableIds().some((id) => {
+    const tile = tiles.getTileByID(id)?.tileID.canonical;
+    return tile && Math.floor(x * 2 ** tile.z) === tile.x && Math.floor(y * 2 ** tile.z) === tile.y;
+  });
+}
+
+async function featuresIn(archive: PMTiles, { west, east, south, north }: Bounds) {
+  const { maxZoom } = await archive.getHeader();
+  const across = 2 ** maxZoom;
+  const corner = (lng: number, lat: number) => {
+    const { x, y } = MercatorCoordinate.fromLngLat([lng, lat]);
+    return [Math.floor(x * across), Math.floor(y * across)];
+  };
+  const [left, top] = corner(west, north);
+  const [right, bottom] = corner(east, south);
+  const reads = [];
+  for (let x = left; x <= right; x++) {
+    for (let y = top; y <= bottom; y++) {
+      reads.push(
+        archive.getZxy(maxZoom, x, y).then((tile) => {
+          const layer = tile && new VectorTile(new PbfReader(tile.data)).layers[ROOFS.sourceLayer];
+          if (!layer) return [];
+          return Array.from({ length: layer.length }, (_, index) =>
+            layer.feature(index).toGeoJSON(x, y, maxZoom),
+          );
+        }),
+      );
+    }
+  }
+  return (await Promise.all(reads)).flat();
+}
+
 function cameraPosition(map: MapLibre): Point3 {
   const pitch = map.getPitch() * RAD;
   const bearing = map.getBearing() * RAD;
@@ -79,10 +120,7 @@ function cameraPosition(map: MapLibre): Point3 {
   };
 }
 
-function overlaps(
-  outline: number[][],
-  { west, east, south, north }: { west: number; east: number; south: number; north: number },
-) {
+function overlaps(outline: number[][], { west, east, south, north }: Bounds) {
   let [left, right, bottom, top] = [180, -180, 90, -90];
   for (const [lng, lat] of outline) {
     left = Math.min(left, lng);

@@ -14,12 +14,18 @@ importers:
       '@fontsource-variable/archivo':
         specifier: 5.3.1
         version: 5.3.1
+      '@mapbox/vector-tile':
+        specifier: 3.0.0
+        version: 3.0.0
       geotiff:
         specifier: 3.0.5
         version: 3.0.5
       maplibre-gl:
         specifier: 6.22.0
         version: 6.22.0
+      pbf:
+        specifier: 5.2.1
+        version: 5.2.1
       pmtiles:
         specifier: 4.5.0
         version: 4.5.0
