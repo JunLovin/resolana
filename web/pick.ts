@@ -19,7 +19,6 @@ export async function roofAt(
 ): Promise<Roof | undefined> {
   const spot = map.unproject(point);
   const ground = MercatorCoordinate.fromLngLat(spot, map.queryTerrainElevation(spot) ?? 0);
-  if (!drawnAt(map, ground)) return undefined;
   const camera = cameraPosition(map);
   const share = (TALLEST * ground.meterInMercatorCoordinateUnits()) / (camera.z - ground.z);
   const far = new MercatorCoordinate(
@@ -35,7 +34,7 @@ export async function roofAt(
 
   const roofs: Roof[] = [];
   const prisms: Prism[] = [];
-  for (const { geometry, id, properties } of await featuresIn(archive, reach)) {
+  for (const { geometry, id, properties } of await featuresIn(map, archive, reach)) {
     if (typeof id !== 'number') continue;
     const polygons: number[][][][] =
       geometry.type === 'Polygon'
@@ -72,37 +71,39 @@ export async function roofAt(
   return roofs[firstHit(camera, ground, prisms)];
 }
 
-function drawnAt(map: MapLibre, { x, y }: MercatorCoordinate) {
-  const tiles = map.style.tileManagers[ROOFS.source];
-  return tiles.getRenderableIds().some((id) => {
-    const tile = tiles.getTileByID(id)?.tileID.canonical;
-    return tile && Math.floor(x * 2 ** tile.z) === tile.x && Math.floor(y * 2 ** tile.z) === tile.y;
-  });
-}
-
-async function featuresIn(archive: PMTiles, { west, east, south, north }: Bounds) {
-  const { maxZoom } = await archive.getHeader();
-  const across = 2 ** maxZoom;
-  const corner = (lng: number, lat: number) => {
-    const { x, y } = MercatorCoordinate.fromLngLat([lng, lat]);
-    return [Math.floor(x * across), Math.floor(y * across)];
-  };
-  const [left, top] = corner(west, north);
-  const [right, bottom] = corner(east, south);
-  const reads = [];
-  for (let x = left; x <= right; x++) {
-    for (let y = top; y <= bottom; y++) {
-      reads.push(
-        archive.getZxy(maxZoom, x, y).then((tile) => {
-          const layer = tile && new VectorTile(new PbfReader(tile.data)).layers[ROOFS.sourceLayer];
-          if (!layer) return [];
-          return Array.from({ length: layer.length }, (_, index) =>
-            layer.feature(index).toGeoJSON(x, y, maxZoom),
-          );
-        }),
-      );
+async function featuresIn(map: MapLibre, archive: PMTiles, { west, east, south, north }: Bounds) {
+  const low = MercatorCoordinate.fromLngLat([west, north]);
+  const high = MercatorCoordinate.fromLngLat([east, south]);
+  const drawn = map.style.tileManagers[ROOFS.source];
+  const tiles = new Map(
+    drawn.getRenderableIds().flatMap((id) => {
+      const tile = drawn.getTileByID(id)?.tileID.canonical;
+      return tile ? [[tile.key, tile] as const] : [];
+    }),
+  );
+  const reads = [...tiles.values()].map(async ({ z, x, y }) => {
+    const across = 2 ** z;
+    const [left, top] = [low.x * across - x, low.y * across - y];
+    const [right, bottom] = [high.x * across - x, high.y * across - y];
+    if (left >= 1 || top >= 1 || right < 0 || bottom < 0) return [];
+    const tile = await archive.getZxy(z, x, y);
+    const layer = tile && new VectorTile(new PbfReader(tile.data)).layers[ROOFS.sourceLayer];
+    if (!layer) return [];
+    const { extent } = layer;
+    const features = [];
+    for (let index = 0; index < layer.length; index++) {
+      const feature = layer.feature(index);
+      const [minX, minY, maxX, maxY] = feature.bbox();
+      if (
+        minX <= right * extent &&
+        maxX >= left * extent &&
+        minY <= bottom * extent &&
+        maxY >= top * extent
+      )
+        features.push(feature.toGeoJSON(x, y, z));
     }
-  }
+    return features;
+  });
   return (await Promise.all(reads)).flat();
 }
 
