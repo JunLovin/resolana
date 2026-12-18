@@ -6,16 +6,18 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { cacheFile } from './cache.ts';
-import { daySun, KEY_DAYS } from './day.ts';
+import { type Day, daySun, KEY_DAYS, sunWindow } from './day.ts';
 import { loadElevation } from './dem.ts';
 import { type Bounds, grow, snap } from './geo.ts';
-import { HORIZON_REACH } from './horizon.ts';
+import { type ElevationAt, HORIZON_REACH, terrainHorizon } from './horizon.ts';
 import { type Building, loadBuildings } from './overture.ts';
 import { typicalYear } from './pvgis.ts';
 import { assessRoofs, type ClimateAt, type Roof } from './roofs.ts';
 import { daylight, type SunPath, sunPath } from './solar.ts';
 
 export const CLIMATE_STEP = 0.05;
+export const GROUND_STEP = 0.002;
+export const GROUND_MARGIN = 5_000;
 
 const ATTRIBUTION = [
   'Buildings: OpenStreetMap contributors, Microsoft, Google, via Overture Maps (ODbL)',
@@ -70,6 +72,21 @@ export async function mapCity(bounds: Bounds, output: string) {
     seconds: { total: (performance.now() - started) / 1000, roofs: (assessed - assessing) / 1000 },
     bytes: (await stat(tiles)).size,
   };
+}
+
+export function groundWindows(bounds: Bounds, elevationAt: ElevationAt, days: Day[]) {
+  const grown = grow(bounds, GROUND_MARGIN);
+  const west = snap(grown.west, GROUND_STEP);
+  const north = snap(grown.north, GROUND_STEP);
+  const columns = Math.round((snap(grown.east, GROUND_STEP) - west) / GROUND_STEP) + 1;
+  const rows = Math.round((north - snap(grown.south, GROUND_STEP)) / GROUND_STEP) + 1;
+  const windows = Array.from({ length: columns * rows }, (_, cell) => {
+    const lat = north - Math.floor(cell / columns) * GROUND_STEP;
+    const lon = west + (cell % columns) * GROUND_STEP;
+    const horizon = terrainHorizon(elevationAt, lat, lon);
+    return days.map((day) => sunWindow(day, horizon));
+  });
+  return { grid: { west, north, step: GROUND_STEP, columns, rows }, windows };
 }
 
 export function climateLookup(bounds: Bounds, paths: Map<string, SunPath>): ClimateAt {
