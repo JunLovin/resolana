@@ -2,14 +2,14 @@ import type { CanvasSource, Map as MapLibre } from 'maplibre-gl';
 import type { CitySummary } from '../src/city.ts';
 import { type Day, daySun, windowsOn } from '../src/day.ts';
 import { sunPosition } from '../src/sun.ts';
-import { DUSK, NIGHT_RGB, ROOFS, YEAR_LIGHT, YEAR_SUN } from './basemap.ts';
+import { DAY_ROOFS, DUSK, NIGHT_RGB, ROOFS, roofLayer, YEAR_LIGHT, YEAR_SUN } from './basemap.ts';
 
 const MINUTE = 60_000;
 const UPSCALE = 4;
 const SOFT_EDGE = 3;
 const DARKEST_SHADOW = 0.75;
 
-export type Sunlight = ReturnType<typeof sunlight>;
+export type Sunlight = Awaited<ReturnType<typeof sunlight>>;
 
 export async function loadWindows(url: URL) {
   const response = await fetch(url);
@@ -18,12 +18,12 @@ export async function loadWindows(url: URL) {
   return new Uint16Array(await new Response(inflated).arrayBuffer());
 }
 
-export function sunlight(map: MapLibre, summary: CitySummary, table: Uint16Array) {
-  const { roofs, sun, zone } = summary;
+export async function sunlight(map: MapLibre, summary: CitySummary, table: Uint16Array) {
+  const { roofs, sun, zone, yieldPercentiles } = summary;
   const { columns, rows, west, north, step } = sun.ground;
   const places = roofs + columns * rows;
   const days = new Map<number, Day>();
-  const shaded = new Uint8Array(roofs);
+  const sunlit = new Uint8Array(roofs);
   let depthDrawn = 0;
 
   const canvas = Object.assign(document.createElement('canvas'), {
@@ -60,9 +60,13 @@ export function sunlight(map: MapLibre, summary: CitySummary, table: Uint16Array
   });
   map.addLayer(
     { id: 'shadows', type: 'raster', source: 'shadows', paint: { 'raster-fade-duration': 0 } },
-    'roofs',
+    ROOFS.source,
   );
   const source = map.getSource('shadows') as CanvasSource;
+  map.addSource(DAY_ROOFS.source, map.getStyle().sources[ROOFS.source]);
+  map.addLayer(roofLayer(DAY_ROOFS.source, yieldPercentiles, true), ROOFS.source);
+  await loaded(map, DAY_ROOFS.source);
+  map.setPaintProperty(ROOFS.source, 'fill-extrusion-opacity', 0);
 
   function dayOf(index: number) {
     let day = days.get(index);
@@ -73,12 +77,12 @@ export function sunlight(map: MapLibre, summary: CitySummary, table: Uint16Array
     return day;
   }
 
-  function shadeRoofs(dark: (id: number) => boolean) {
+  function lightRoofs(lit: (id: number) => boolean) {
     for (let id = 0; id < roofs; id++) {
-      const shade = dark(id) ? 1 : 0;
-      if (shade === shaded[id]) continue;
-      shaded[id] = shade;
-      map.setFeatureState({ ...ROOFS, id }, { shade: shade === 1 });
+      const light = lit(id) ? 1 : 0;
+      if (light === sunlit[id]) continue;
+      sunlit[id] = light;
+      map.setFeatureState({ ...DAY_ROOFS, id }, { sunlit: light === 1 });
     }
   }
 
@@ -141,22 +145,35 @@ export function sunlight(map: MapLibre, summary: CitySummary, table: Uint16Array
       map.setGlobalStateProperty('altitude', altitude);
       map.setGlobalStateProperty('azimuth', azimuth);
       map.setLight({ ...YEAR_LIGHT, position: [1.5, azimuth, 90 - Math.max(0, altitude)] });
-      map.setLayoutProperty('shadows', 'visibility', 'visible');
 
       const windows = windowsOn(table, places, index);
       const from = day.sunrise;
       const to = day.sunrise + day.altitudes.length;
-      shadeRoofs((id) => minute < from + windows[2 * id] || minute >= to - windows[2 * id + 1]);
+      lightRoofs((id) => minute >= from + windows[2 * id] && minute < to - windows[2 * id + 1]);
       const depth = DARKEST_SHADOW * Math.min(1, Math.max(0, altitude / DUSK));
       shadeGround(index, minute, depth);
     },
 
     hide() {
-      shadeRoofs(() => false);
       map.setGlobalStateProperty('altitude', YEAR_SUN.altitude);
       map.setGlobalStateProperty('azimuth', YEAR_SUN.azimuth);
       map.setLight(YEAR_LIGHT);
-      map.setLayoutProperty('shadows', 'visibility', 'none');
+      map.setPaintProperty(ROOFS.source, 'fill-extrusion-opacity', 1);
+      for (const id of ['shadows', DAY_ROOFS.source]) {
+        map.removeLayer(id);
+        map.removeSource(id);
+      }
     },
   };
+}
+
+function loaded(map: MapLibre, source: string) {
+  return new Promise<void>((resolve) => {
+    const check = () => {
+      if (!map.isSourceLoaded(source)) return;
+      map.off('sourcedata', check);
+      resolve();
+    };
+    map.on('sourcedata', check);
+  });
 }

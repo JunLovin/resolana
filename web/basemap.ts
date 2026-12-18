@@ -1,6 +1,7 @@
 import type {
   DataDrivenPropertyValueSpecification,
   ExpressionSpecification,
+  FillExtrusionLayerSpecification,
   LightSpecification,
   RasterDEMSourceSpecification,
   StyleSpecification,
@@ -19,6 +20,7 @@ export const YEAR_LIGHT: LightSpecification = {
 export const SUNLIGHT = ['#3b2516', '#7a3a14', '#c45f1b', '#ee9a2e', '#ffd257'];
 export const SCALE_PERCENTILES = [1, 5, 25, 50, 99];
 export const ROOFS = { source: 'roofs', sourceLayer: 'roofs' };
+export const DAY_ROOFS = { ...ROOFS, source: 'day-roofs' };
 const SELECTED = '#ffffff';
 
 const ROAD = '#1f2a5c';
@@ -193,31 +195,7 @@ export function basemap(roofs: string, yieldPercentiles: number[]): StyleSpecifi
           ]),
         },
       },
-      {
-        id: 'roofs',
-        type: 'fill-extrusion',
-        source: 'roofs',
-        'source-layer': 'roofs',
-        paint: {
-          'fill-extrusion-color': [
-            'case',
-            ['boolean', ['feature-state', 'selected'], false],
-            SELECTED,
-            ['boolean', ['feature-state', 'shade'], false],
-            UNLIT,
-            [
-              'interpolate',
-              ['linear'],
-              ['get', 'specificYield'],
-              ...SCALE_PERCENTILES.flatMap((percent, index) => [
-                yieldPercentiles[percent],
-                SUNLIGHT[index],
-              ]),
-            ],
-          ],
-          'fill-extrusion-height': ['get', 'height'],
-        },
-      },
+      roofLayer(ROOFS.source, yieldPercentiles),
       {
         id: 'street-names',
         type: 'symbol',
@@ -263,5 +241,33 @@ export function basemap(roofs: string, yieldPercentiles: number[]): StyleSpecifi
         paint: { 'text-color': LABEL, 'text-halo-color': NIGHT, 'text-halo-width': 1.5 },
       },
     ],
+  };
+}
+
+export function roofLayer(
+  source: string,
+  yieldPercentiles: number[],
+  byDay = false,
+): FillExtrusionLayerSpecification {
+  const byYield: ExpressionSpecification = [
+    'interpolate',
+    ['linear'],
+    ['get', 'specificYield'],
+    ...SCALE_PERCENTILES.flatMap((percent, index) => [yieldPercentiles[percent], SUNLIGHT[index]]),
+  ];
+  return {
+    id: source,
+    type: 'fill-extrusion',
+    source,
+    'source-layer': ROOFS.sourceLayer,
+    paint: {
+      'fill-extrusion-color': [
+        'case',
+        ['boolean', ['feature-state', 'selected'], false],
+        SELECTED,
+        byDay ? ['case', ['boolean', ['feature-state', 'sunlit'], false], byYield, UNLIT] : byYield,
+      ],
+      'fill-extrusion-height': ['get', 'height'],
+    },
   };
 }

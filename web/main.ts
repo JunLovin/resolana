@@ -10,7 +10,7 @@ import {
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { PMTiles, Protocol } from 'pmtiles';
 import type { CitySummary } from '../src/city.ts';
-import { basemap, ROOFS } from './basemap.ts';
+import { basemap, DAY_ROOFS, ROOFS } from './basemap.ts';
 import { cityPicker } from './cities.ts';
 import { clock } from './clock.ts';
 import { panel } from './panel.ts';
@@ -58,12 +58,18 @@ const loaded = new Promise((resolve) => map.once('load', resolve));
 
 let selected: Roof | undefined;
 let clicks = 0;
+let windows: Uint16Array | undefined;
 
 const sunOn = clock(
   summary,
   async () => {
-    const [windows] = await Promise.all([loadWindows(new URL(`${CITY}.sun.bin`, data)), loaded]);
-    return sunlight(map, summary, windows);
+    [windows] = await Promise.all([
+      windows ?? loadWindows(new URL(`${CITY}.sun.bin`, data)),
+      loaded,
+    ]);
+    const day = await sunlight(map, summary, windows);
+    if (selected) mark(selected.id, true);
+    return day;
   },
   render,
 );
@@ -73,10 +79,16 @@ function render() {
 }
 
 function select(roof?: Roof) {
-  if (selected) map.setFeatureState({ ...ROOFS, id: selected.id }, { selected: false });
+  if (selected) mark(selected.id, false);
   selected = roof;
-  if (roof) map.setFeatureState({ ...ROOFS, id: roof.id }, { selected: true });
+  if (roof) mark(roof.id, true);
   render();
+}
+
+function mark(id: number, on: boolean) {
+  for (const roofs of [ROOFS, DAY_ROOFS]) {
+    if (map.getSource(roofs.source)) map.setFeatureState({ ...roofs, id }, { selected: on });
+  }
 }
 
 map.on('click', async ({ point }) => {
