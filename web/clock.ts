@@ -40,7 +40,7 @@ export function clock(summary: CitySummary, load: () => Promise<Sunlight>, chang
     start.disabled = true;
     status.textContent = 'Cargando el sol de cada techo…';
     try {
-      sunlight ??= await load();
+      sunlight = await load();
     } catch {
       status.textContent = 'No se pudo cargar el sol. Revisa tu conexión e inténtalo otra vez.';
       return;
@@ -72,6 +72,7 @@ export function clock(summary: CitySummary, load: () => Promise<Sunlight>, chang
   element('year').addEventListener('click', () => {
     pause();
     sunlight?.hide();
+    sunlight = undefined;
     controls.hidden = true;
     start.hidden = false;
     changed();

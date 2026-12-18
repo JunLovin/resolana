@@ -8,9 +8,9 @@ import {
   setWorkerUrl,
 } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { Protocol } from 'pmtiles';
+import { PMTiles, Protocol } from 'pmtiles';
 import type { CitySummary } from '../src/city.ts';
-import { basemap, ROOFS } from './basemap.ts';
+import { basemap, DAY_ROOFS, ROOFS } from './basemap.ts';
 import { cityPicker } from './cities.ts';
 import { clock } from './clock.ts';
 import { panel } from './panel.ts';
@@ -23,7 +23,8 @@ const FIT_PITCH = 60;
 const data = new URL(import.meta.env.VITE_DATA_URL ?? '/', location.href);
 
 setWorkerUrl(workerUrl);
-addProtocol('pmtiles', new Protocol({ metadata: true }).tile);
+const protocol = new Protocol({ metadata: true });
+addProtocol('pmtiles', protocol.tile);
 
 const response = await fetch(new URL(`${CITY}.json`, data)).catch(() => undefined);
 if (!response?.ok) {
@@ -36,10 +37,13 @@ document.title = `Resolana: el sol en cada techo de ${name}`;
 for (const place of document.querySelectorAll('[data-city]')) place.textContent = name;
 cityPicker(data, CITY);
 const show = panel(summary);
+const tiles = new URL(`${CITY}.pmtiles`, data).href;
+const archive = new PMTiles(tiles);
+protocol.add(archive);
 
 const map = new MapLibre({
   container: 'map',
-  style: basemap(`pmtiles://${new URL(`${CITY}.pmtiles`, data)}`, summary.yieldPercentiles),
+  style: basemap(`pmtiles://${tiles}`, summary.yieldPercentiles),
   ...(view ?? {
     bounds: [bounds.west, bounds.south, bounds.east, bounds.north],
     fitBoundsOptions: { pitch: FIT_PITCH },
@@ -53,12 +57,19 @@ map.addControl(new GeolocateControl({ positionOptions: { enableHighAccuracy: tru
 const loaded = new Promise((resolve) => map.once('load', resolve));
 
 let selected: Roof | undefined;
+let clicks = 0;
+let windows: Uint16Array | undefined;
 
 const sunOn = clock(
   summary,
   async () => {
-    const [windows] = await Promise.all([loadWindows(new URL(`${CITY}.sun.bin`, data)), loaded]);
-    return sunlight(map, summary, windows);
+    [windows] = await Promise.all([
+      windows ?? loadWindows(new URL(`${CITY}.sun.bin`, data)),
+      loaded,
+    ]);
+    const day = await sunlight(map, summary, windows);
+    if (selected) mark(selected.id, true);
+    return day;
   },
   render,
 );
@@ -68,13 +79,23 @@ function render() {
 }
 
 function select(roof?: Roof) {
-  if (selected) map.setFeatureState({ ...ROOFS, id: selected.id }, { selected: false });
+  if (selected) mark(selected.id, false);
   selected = roof;
-  if (roof) map.setFeatureState({ ...ROOFS, id: roof.id }, { selected: true });
+  if (roof) mark(roof.id, true);
   render();
 }
 
-map.on('click', (event) => select(roofAt(map, event.point)));
+function mark(id: number, on: boolean) {
+  for (const roofs of [ROOFS, DAY_ROOFS]) {
+    if (map.getSource(roofs.source)) map.setFeatureState({ ...roofs, id }, { selected: on });
+  }
+}
+
+map.on('click', async ({ point }) => {
+  const click = ++clicks;
+  const roof = await roofAt(map, archive, point);
+  if (click === clicks) select(roof);
+});
 map.on('mouseenter', 'roofs', () => {
   map.getCanvas().style.cursor = 'pointer';
 });
