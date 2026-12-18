@@ -1,11 +1,21 @@
 import type {
   DataDrivenPropertyValueSpecification,
   ExpressionSpecification,
+  LightSpecification,
   RasterDEMSourceSpecification,
   StyleSpecification,
 } from 'maplibre-gl';
 
 export const NIGHT = '#0c1330';
+export const NIGHT_RGB = [7, 11, 31];
+export const UNLIT = '#1f2a5a';
+export const DUSK = 10;
+export const YEAR_SUN = { altitude: 45, azimuth: 315 };
+export const YEAR_LIGHT: LightSpecification = {
+  anchor: 'map',
+  position: [1.5, 240, 40],
+  intensity: 0.35,
+};
 export const SUNLIGHT = ['#3b2516', '#7a3a14', '#c45f1b', '#ee9a2e', '#ffd257'];
 export const SCALE_PERCENTILES = [1, 5, 25, 50, 99];
 export const ROOFS = { source: 'roofs', sourceLayer: 'roofs' };
@@ -32,6 +42,13 @@ const width = (stops: [number, number][]): DataDrivenPropertyValueSpecification<
   ...stops.flat(),
 ];
 
+const bySun = (stops: [number, string][]): ExpressionSpecification => [
+  'interpolate',
+  ['linear'],
+  ['global-state', 'altitude'],
+  ...stops.flat(),
+];
+
 const classIn = (classes: string[]): ExpressionSpecification => [
   'in',
   ['get', 'class'],
@@ -41,6 +58,11 @@ const classIn = (classes: string[]): ExpressionSpecification => [
 export function basemap(roofs: string, yieldPercentiles: number[]): StyleSpecification {
   return {
     version: 8,
+    state: {
+      altitude: { default: YEAR_SUN.altitude },
+      azimuth: { default: YEAR_SUN.azimuth },
+    },
+    transition: { duration: 0, delay: 0 },
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: {
       streets: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' },
@@ -50,25 +72,49 @@ export function basemap(roofs: string, yieldPercentiles: number[]): StyleSpecifi
     },
     terrain: { source: 'terrain', exaggeration: 1 },
     sky: {
-      'sky-color': '#060b20',
-      'horizon-color': '#27325f',
-      'fog-color': NIGHT,
+      'sky-color': bySun([
+        [-6, '#02040f'],
+        [DUSK, '#060b20'],
+      ]),
+      'horizon-color': bySun([
+        [-8, '#10163a'],
+        [-1, '#5a3550'],
+        [2, '#e2793f'],
+        [DUSK, '#6a4a5e'],
+        [25, '#27325f'],
+      ]),
+      'fog-color': bySun([
+        [-6, '#05091c'],
+        [DUSK, NIGHT],
+      ]),
       'sky-horizon-blend': 0.7,
       'horizon-fog-blend': 0.6,
       'fog-ground-blend': 0.7,
     },
-    light: { anchor: 'map', position: [1.5, 240, 40], intensity: 0.35 },
+    light: YEAR_LIGHT,
     layers: [
-      { id: 'night', type: 'background', paint: { 'background-color': NIGHT } },
+      {
+        id: 'night',
+        type: 'background',
+        paint: {
+          'background-color': bySun([
+            [-6, '#05091c'],
+            [DUSK, NIGHT],
+          ]),
+        },
+      },
       {
         id: 'relief',
         type: 'hillshade',
         source: 'relief',
         paint: {
+          'hillshade-method': 'basic',
+          'hillshade-illumination-anchor': 'map',
+          'hillshade-illumination-direction': ['global-state', 'azimuth'],
+          'hillshade-illumination-altitude': ['max', 0, ['global-state', 'altitude']],
           'hillshade-exaggeration': 0.45,
           'hillshade-shadow-color': '#03071a',
           'hillshade-highlight-color': '#2e3d7d',
-          'hillshade-accent-color': NIGHT,
         },
       },
       {
@@ -125,6 +171,8 @@ export function basemap(roofs: string, yieldPercentiles: number[]): StyleSpecifi
             'case',
             ['boolean', ['feature-state', 'selected'], false],
             SELECTED,
+            ['boolean', ['feature-state', 'shade'], false],
+            UNLIT,
             [
               'interpolate',
               ['linear'],

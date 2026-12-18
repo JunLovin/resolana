@@ -249,9 +249,10 @@ h3 {
 
 .option {
   display: block;
-  padding: 8px 4px;
+  padding: var(--option-padding, 8px 4px);
   border: 1px solid var(--rule);
   border-radius: 8px;
+  font-size: var(--option-size, inherit);
   text-align: center;
   cursor: pointer;
 }
@@ -263,8 +264,170 @@ h3 {
   font-weight: 650;
 }
 
+.hidden-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.clock {
+  position: fixed;
+  right: 64px;
+  bottom: 48px;
+  left: 400px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  pointer-events: none;
+}
+
+.clock > * {
+  pointer-events: auto;
+}
+
+.start,
+.play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: var(--gold);
+  color: var(--night);
+  font: inherit;
+  cursor: pointer;
+}
+
+.start {
+  gap: 8px;
+  padding: 12px 22px 12px 16px;
+  border-radius: 999px;
+  box-shadow: 0 12px 32px rgb(2 5 20 / 0.6);
+  font-weight: 700;
+  font-stretch: 108%;
+}
+
+.start:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.start svg,
+.play svg {
+  width: 22px;
+  height: 22px;
+  fill: currentcolor;
+}
+
+.status {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--mist);
+  font-size: 13px;
+}
+
+.status:empty {
+  display: none;
+}
+
+.day-controls {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  max-width: 820px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgb(2 5 20 / 0.6);
+}
+
+.start[hidden],
+.day-controls[hidden] {
+  display: none;
+}
+
+.play {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+}
+
+.time {
+  min-width: 4.4ch;
+  font-size: 26px;
+  font-weight: 750;
+  font-stretch: 110%;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.minute {
+  flex: 1;
+  min-width: 120px;
+  margin: 0;
+  accent-color: var(--gold);
+}
+
+.dates {
+  --option-padding: 6px 9px;
+  --option-size: 13px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.year {
+  flex: none;
+  padding: 7px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.year:hover {
+  color: var(--ink);
+}
+
+.sunlit {
+  font-weight: 650;
+}
+
+.shade-key {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+
+.shade-key::before {
+  content: "";
+  width: 18px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--unlit);
+}
+
+.panel:has(.day-controls:not([hidden])) .shade-key {
+  display: flex;
+}
+
 .choice input:focus-visible + .option,
-.close:focus-visible {
+.close:focus-visible,
+.start:focus-visible,
+.play:focus-visible,
+.year:focus-visible,
+.minute:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
@@ -353,6 +516,50 @@ h3 {
   .tagline,
   .intro .quiet {
     display: none;
+  }
+
+  .clock {
+    position: static;
+    margin: 0 0 16px;
+    pointer-events: auto;
+  }
+
+  .start {
+    width: 100%;
+  }
+
+  .day-controls {
+    display: grid;
+    grid-template-areas:
+      "play time year"
+      "minute minute minute"
+      "dates dates dates";
+    grid-template-columns: auto 1fr auto;
+    gap: 12px;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .play {
+    grid-area: play;
+  }
+
+  .time {
+    grid-area: time;
+  }
+
+  .year {
+    grid-area: year;
+  }
+
+  .minute {
+    grid-area: minute;
+  }
+
+  .dates {
+    grid-area: dates;
   }
 
   .maplibregl-ctrl-bottom-right {

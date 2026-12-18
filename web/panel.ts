@@ -3,6 +3,7 @@ import { blackoutDay, sizeSystem } from '../src/home.ts';
 import type { Building } from '../src/overture.ts';
 import { PANEL_PEAK_POWER, panelsOn } from '../src/solar.ts';
 import { SCALE_PERCENTILES, SUNLIGHT } from './basemap.ts';
+import { clockTime, element, longDate, tenths, whole } from './ui.ts';
 
 export type RoofProperties = {
   area: number;
@@ -12,6 +13,8 @@ export type RoofProperties = {
   shade: number;
 };
 
+export type RoofSun = { day: number; from: number; to: number };
+
 const SOURCES: Record<Building['source'], string> = {
   height: 'altura medida',
   floors: 'altura según sus pisos',
@@ -20,12 +23,6 @@ const SOURCES: Record<Building['source'], string> = {
 
 const MEGAWATT_HOURS_FROM = 10_000;
 
-const whole = new Intl.NumberFormat('es-EC', { maximumFractionDigits: 0 });
-const tenths = new Intl.NumberFormat('es-EC', { maximumFractionDigits: 1 });
-
-const element = <T extends HTMLElement = HTMLElement>(id: string) =>
-  document.getElementById(id) as T;
-
 export function panel({ roofs, yieldPercentiles, daylight }: CitySummary) {
   const intro = element('intro');
   const sheet = element('roof');
@@ -33,6 +30,7 @@ export function panel({ roofs, yieldPercentiles, daylight }: CitySummary) {
   const day = element('day');
   const hours = daylight.map(() => day.appendChild(document.createElement('i')));
   let roof: RoofProperties | undefined;
+  let sun: RoofSun | undefined;
 
   element('roof-count').textContent = whole.format(roofs);
   element('scale').style.setProperty(
@@ -69,6 +67,13 @@ export function panel({ roofs, yieldPercentiles, daylight }: CitySummary) {
       roof.shade < 1
         ? 'Casi nada le hace sombra, ni los vecinos ni las montañas.'
         : `Los vecinos y las montañas le quitan el ${tenths.format(roof.shade)} % del sol del año.`;
+    const sunlit = element('sunlit');
+    sunlit.hidden = !sun;
+    if (sun)
+      sunlit.textContent =
+        sun.from < sun.to
+          ? `El ${longDate.format(sun.day)} le da el sol de ${clockTime(sun.from)} a ${clockTime(sun.to)}.`
+          : `El ${longDate.format(sun.day)} no le da el sol directo.`;
 
     home.hidden = fits === 0;
     if (fits === 0) return;
@@ -96,8 +101,9 @@ export function panel({ roofs, yieldPercentiles, daylight }: CitySummary) {
     day.setAttribute('aria-label', sentence);
   }
 
-  return (next?: RoofProperties) => {
-    roof = next;
+  return (nextRoof?: RoofProperties, nextSun?: RoofSun) => {
+    roof = nextRoof;
+    sun = nextSun;
     render();
   };
 }

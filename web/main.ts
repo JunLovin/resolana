@@ -11,8 +11,10 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import type { CitySummary } from '../src/city.ts';
 import { basemap, ROOFS } from './basemap.ts';
+import { clock } from './clock.ts';
 import { panel } from './panel.ts';
 import { type Roof, roofAt } from './pick.ts';
+import { loadWindows, sunlight } from './sun.ts';
 
 const CITY = 'quito';
 const VIEW = {
@@ -44,14 +46,28 @@ const map = new MapLibre({
 });
 map.addControl(new NavigationControl({ visualizePitch: true }));
 map.addControl(new GeolocateControl({ positionOptions: { enableHighAccuracy: true } }));
+const loaded = new Promise((resolve) => map.once('load', resolve));
 
 let selected: Roof | undefined;
+
+const sunOn = clock(
+  summary,
+  async () => {
+    const [windows] = await Promise.all([loadWindows(new URL(`${CITY}.sun.bin`, data)), loaded]);
+    return sunlight(map, summary, windows);
+  },
+  render,
+);
+
+function render() {
+  show(selected?.properties, selected && sunOn(selected.id));
+}
 
 function select(roof?: Roof) {
   if (selected) map.setFeatureState({ ...ROOFS, id: selected.id }, { selected: false });
   selected = roof;
   if (roof) map.setFeatureState({ ...ROOFS, id: roof.id }, { selected: true });
-  show(roof?.properties);
+  render();
 }
 
 map.on('click', (event) => select(roofAt(map, event.point)));
