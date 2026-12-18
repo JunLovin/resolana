@@ -9,7 +9,7 @@ In Quito, _resolana_ is the sun that burns through the clouds.
 
 ![Quito's roofs lit by the sun each one gets in a year, with Pichincha behind them](docs/map.jpg)
 
-> **Status:** a 3D map of Quito's 781,393 roofs, each with the panels it fits, the energy they would make and the hours of a blackout they would cover. The live sun and its shadows come next.
+> **Status:** a 3D map of Quito's 781,393 roofs, each with the panels it fits, the energy they would make and the hours of a blackout they would cover, and a day of sun that moves the shadows of the buildings and the mountains across them. A command for any city comes next.
 
 ## The map
 
@@ -21,6 +21,12 @@ Tap a roof and Resolana tells you:
 
 Roofs are coloured by what a panel on them would make in a year. The scale follows the city's own percentiles, because eight roofs in ten fall within 6% of each other: a linear scale would paint them all alike and hide the shade.
 
+Press _Ver un día de sol_ and the sun crosses the city from dawn to dusk on one of four days: the two solstices, which bound its path, and the two equinoxes between them. A roof goes dark while a neighbour or a mountain hides the sun from it, the ground darkens under the mountains' shadows, and a roof you tap tells you when the sun reaches it that day.
+
+![Quito at 17:30 on 21 December: Pichincha's shadow has crossed most of the city, and the last roofs in the sun line the eastern edge of the plateau](docs/day.jpg)
+
+Pichincha decides how Quito's afternoons end. On 20 March the median roof sees the sun 16 minutes after sunrise and loses it 33 minutes before sunset: about 50 minutes at the foot of the volcano, under 20 on the eastern edge of the city.
+
 Mornings in Quito are sunnier than afternoons. In a typical year the hour around 11:00 brings 14.7% of the day's light and the hour around 15:00 only 6.8%, so the blackout model spreads the day's energy with that profile, taken from the same PVGIS years as the roofs, rather than with a symmetric sun.
 
 ## Every roof in a city
@@ -28,18 +34,23 @@ Mornings in Quito are sunnier than afternoons. In a typical year the hour around
 ```
 $ pnpm city --bbox=-78.60,-0.40,-78.38,-0.05 --out=data/quito
 
-781,393 buildings from Overture 2026-12-16.0 · roofs assessed in 48 s · 66 s in all
+781,393 buildings from Overture 2026-12-16.0 · roofs assessed in 49 s · 73 s in all
 
 Heights      4,555 measured · 45,479 from floors · 731,359 assumed at 2 floors
 Yield        median 1,268 kWh per kWp a year · middle 80% 1,218 to 1,285
 Shade        median 0.6% · 22,927 roofs lose more than 10%
+Sun          on 20 March the median roof sees the sun 16 min after sunrise and loses it 33 min before sunset
 Potential    10,443 MWp on 60% of the roof area · 13,149 GWh a year
 Tiles        data/quito.pmtiles · 79 MB
 ```
 
 OpenStreetMap alone has 193,341 of those buildings, a quarter of them. The rest come from Google's and Microsoft's footprints, merged by [Overture Maps](https://overturemaps.org), so most people in Quito can find their own roof.
 
-The output is a [PMTiles](https://docs.protomaps.com/pmtiles/) file, with every footprint and its height, roof area, yield in kWh per kWp and the share of light its surroundings take, and a small JSON summary: the yield percentiles behind the map's colours and how a typical day's light spreads over the hours. Both are static files, with no tile server.
+The output is three static files, with no tile server:
+
+- a [PMTiles](https://docs.protomaps.com/pmtiles/) file, with every footprint and its height, roof area, yield in kWh per kWp and the share of light its surroundings take;
+- a small JSON summary: the yield percentiles behind the map's colours, how a typical day's light spreads over the hours, and the grid and days of the sun table;
+- the sun table, gzip-compressed: for each roof, each point of a ground grid and each of the four days, how many minutes after sunrise the sun reaches it and how many before sunset it leaves.
 
 ## One point
 
@@ -73,7 +84,8 @@ That point is on the slopes of Pichincha, below the TelefériQo. The volcano ris
 2. **Climate.** PVGIS's typical years change across Quito, from 1,563 to 1,678 kWh/m² of global light a year, cloudier towards Pichincha. Resolana samples them every 0.05°, about 5.5 km, and each roof takes the nearest sample.
 3. **Terrain.** Horizons are traced on a 0.001° grid, about 110 m, and shared by the roofs in each cell: the terrain does not change faster than that in a 30 m elevation model.
 4. **Neighbours.** Buildings go into a grid of 200 m cells. For each roof, every taller building within 200 m has its walls intersected with the 72 directions, and the steepest angle in each direction wins. A neighbour that could not rise above the lowest point of the terrain horizon is skipped, which saves time without changing any result.
-5. **Tiles.** The roofs stream out as GeoJSON lines into [tippecanoe](https://github.com/felt/tippecanoe), which writes the PMTiles. Every building stays at every zoom, so the whole valley lights up when you zoom out: that takes tiles of up to 2.2 MB at zoom 12, against tippecanoe's default ceiling of 500 kB, which would drop nine buildings in ten.
+5. **Sun windows.** For each of the four days, the sun is placed in the sky minute by minute, and each roof keeps the first and the last minute the sun clears its horizon. A grid of the ground every 0.002°, about 220 m, reaching 5 km past the city, gets the same from the terrain alone. The sun reaches a roof once and leaves it once: in a sample of 78,000 roofs, at most one in a thousand loses it and gets it back on the same day, because on the equator the sun climbs almost straight up. Two numbers per roof and day are enough.
+6. **Tiles.** The roofs stream out as GeoJSON lines into [tippecanoe](https://github.com/felt/tippecanoe), which writes the PMTiles. Every building stays at every zoom, so the whole valley lights up when you zoom out: that takes tiles of up to 2.2 MB at zoom 12, against tippecanoe's default ceiling of 500 kB, which would drop nine buildings in ten.
 
 The 781,393 roofs take 48 seconds on one thread of a laptop.
 
@@ -83,6 +95,8 @@ The 781,393 roofs take 48 seconds on one thread of a laptop.
 2. **Terrain and streets.** The relief comes from [Mapterhorn](https://mapterhorn.com), which uses the engine's own Copernicus GLO-30 wherever no finer model is open, as in Ecuador, and the streets from [OpenFreeMap](https://openfreemap.org). Neither needs a key.
 3. **Your home.** A year of your use, divided by what one panel makes on that roof, gives the panels you need, up to the ones that fit.
 4. **A blackout.** Hour by hour, the sun covers the home first, what it spares charges the battery, and the battery covers what the sun cannot. The model starts with a full battery, runs 30 days without the grid and shows the last one, once the battery has settled into its daily cycle.
+5. **A day of sun.** The sun table loads only when a day is played. Each frame, MapLibre's feature state changes only the roofs whose window has just opened or closed. The ground's shadows are painted on a canvas draped over the terrain, interpolated between the grid's points, and the sky, the relief and the light on the walls follow the sun's position from the same formulas the engine uses.
+6. **Picking.** MapLibre's hit test for 3D buildings leaves out the terrain's height, 2,800 m in Quito, so a tap on a tower could miss it or select the house behind. Resolana casts the camera's ray itself and takes the first building it meets.
 
 ### Assumptions behind the potential
 
@@ -113,9 +127,9 @@ Elevation tiles, PVGIS answers and buildings are cached in `.cache/`.
 
 ## Deploy
 
-The map is a static site and its data are two files. The tiles weigh more than the 25 MiB a file that Cloudflare Pages accepts, so they go to R2, which charges nothing for egress:
+The map is a static site and its data are three files. The tiles weigh more than the 25 MiB a file that Cloudflare Pages accepts, so they go to R2, which charges nothing for egress:
 
-1. Upload `data/quito.pmtiles` and `data/quito.json` to a public R2 bucket, with a CORS rule that allows `GET` and `HEAD` from the site, accepts the `range` and `if-match` headers and exposes `etag`.
+1. Upload `data/quito.pmtiles`, `data/quito.json` and `data/quito.sun.bin` to a public R2 bucket, with a CORS rule that allows `GET` and `HEAD` from the site, accepts the `range` and `if-match` headers and exposes `etag`. The sun table is already gzip-compressed and the browser inflates it itself, so it must not be served with `Content-Encoding: gzip`.
 2. Build with the bucket's address and publish `dist/` on Pages:
 
 ```sh
@@ -130,6 +144,7 @@ VITE_DATA_URL=https://data.example.com/ pnpm build
 - Footprints drawn by machine learning can include structures that are not buildings.
 - A typical year is not a forecast: a given year can be a few percent brighter or darker.
 - The sky is treated as isotropic, and light reflected by the terrain is ignored.
+- On the map, buildings darken the roofs they shade but cast no shadow on the street: the ground only takes the shadows of the terrain, on a grid of about 220 m.
 - A blackout is modelled with an average day. A run of cloudy days drains a battery faster, and evenings draw more power than the average hour.
 
 ## Data
