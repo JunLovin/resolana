@@ -11,6 +11,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import type { CitySummary } from '../src/city.ts';
 import { basemap, ROOFS } from './basemap.ts';
+import { cityPicker } from './cities.ts';
 import { clock } from './clock.ts';
 import { panel } from './panel.ts';
 import { type Roof, roofAt } from './pick.ts';
@@ -33,6 +34,7 @@ const summary: CitySummary = await response.json();
 const { name, bounds, view } = summary;
 document.title = `Resolana: el sol en cada techo de ${name}`;
 for (const place of document.querySelectorAll('[data-city]')) place.textContent = name;
+cityPicker(data, CITY);
 const show = panel(summary);
 
 const map = new MapLibre({

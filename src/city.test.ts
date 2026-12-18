@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { groundWindows, percentiles } from './city.ts';
+import { groundWindows, indexCity, percentiles } from './city.ts';
 import { daySun, KEY_DAYS } from './day.ts';
 
 test('reads every percentile from the sorted values', () => {
@@ -23,4 +26,14 @@ test('reads the ground row by row from the north-west, past the edges of the cit
   const [nearest] = windows[middle + grid.columns - 1];
   assert.ok(nearest.late > farthest.late + 60, `${farthest.late} and ${nearest.late}`);
   assert.equal(nearest.early, 0);
+});
+
+test('keeps an index of the cities mapped, by name', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'resolana-'));
+  const index = join(directory, 'cities.json');
+  await indexCity(index, 'santiago', 'Santiago');
+  await indexCity(index, 'quito', 'Quito');
+  await indexCity(index, 'santiago', 'Santiago de Chile');
+  assert.equal(await readFile(index, 'utf8'), '{"quito":"Quito","santiago":"Santiago de Chile"}');
+  await rm(directory, { recursive: true });
 });

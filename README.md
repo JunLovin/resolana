@@ -46,11 +46,12 @@ Tiles        data/quito.pmtiles · 79 MB
 
 OpenStreetMap alone has 193,341 of those buildings, a quarter of them. The rest come from Google's and Microsoft's footprints, merged by [Overture Maps](https://overturemaps.org), so most people in Quito can find their own roof.
 
-The output is three static files, with no tile server:
+The output is static files, with no tile server:
 
 - a [PMTiles](https://docs.protomaps.com/pmtiles/) file, with every footprint and its height, roof area, yield in kWh per kWp and the share of light its surroundings take;
 - a small JSON summary: the yield percentiles behind the map's colours, how a typical day's light spreads over the hours, and the grid and days of the sun table;
-- the sun table, gzip-compressed: for each roof, each point of a ground grid and each of the four days, how many minutes after sunrise the sun reaches it and how many before sunset it leaves.
+- the sun table, gzip-compressed: for each roof, each point of a ground grid and each of the four days, how many minutes after sunrise the sun reaches it and how many before sunset it leaves;
+- `cities.json`, the index of every city mapped so far, which the map's city picker reads.
 
 ## Your city
 
@@ -68,7 +69,7 @@ Sun          on 20 March the median roof sees the sun 42 min after sunrise and l
 Potential    3,705 MWp on 60% of the roof area · 5,970 GWh a year
 Tiles        data/santiago.pmtiles · 22.8 MB
 
-$ pnpm dev    # then open /?ciudad=santiago
+$ pnpm dev    # then pick Santiago beside the title, or open /?ciudad=santiago
 ```
 
 - `--bbox` is the box to map, west, south, east and north, as [bboxfinder](http://bboxfinder.com) copies it, up to one square degree.
@@ -125,7 +126,8 @@ The 781,393 roofs take about 50 seconds on one thread of a laptop.
 3. **Your home.** A year of your use, divided by what one panel makes on that roof, gives the panels you need, up to the ones that fit.
 4. **A blackout.** Hour by hour, the sun covers the home first, what it spares charges the battery, and the battery covers what the sun cannot. The model starts with a full battery, runs 30 days without the grid and shows the last one, once the battery has settled into its daily cycle.
 5. **A day of sun.** The sun table loads only when a day is played. Each frame, MapLibre's feature state changes only the roofs whose window has just opened or closed. The ground's shadows are painted on a canvas draped over the terrain, interpolated between the grid's points, and the sky, the relief and the light on the walls follow the sun's position from the same formulas the engine uses.
-6. **Picking.** MapLibre's hit test for 3D buildings leaves out the terrain's height, 2,800 m in Quito, so a tap on a tower could miss it or select the house behind. Resolana casts the camera's ray itself and takes the first building it meets.
+6. **The globe.** Zoomed out, the map draws the Earth as a globe, with its countries and continents, and turns flat by zoom 12, before any roof appears.
+7. **Picking.** MapLibre's hit test for 3D buildings leaves out the terrain's height, 2,800 m in Quito, so a tap on a tower could miss it or select the house behind. Resolana casts the camera's ray itself and takes the first building it meets.
 
 ### Assumptions behind the potential
 
@@ -159,13 +161,13 @@ pnpm record --browser="/Applications/Google Chrome.app/Contents/MacOS/Google Chr
 ffmpeg -i data/quito.mp4 -r 8 -vf "select=not(mod(n\,10)),setpts=N/8/TB,crop=1536:1080:384:0,scale=600:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle" docs/day.gif
 ```
 
-Elevation tiles, PVGIS answers and buildings are cached in `.cache/`.
+Elevation tiles, PVGIS answers and buildings are cached in `.cache/`, and a download that fails is tried again up to four times.
 
 ## Deploy
 
 The map is a static site and each city's data are three files. The tiles weigh more than the 25 MiB a file that Cloudflare Pages accepts, so they go to R2, which charges nothing for egress:
 
-1. Upload each city's `.pmtiles`, `.json` and `.sun.bin` from `data/` to a public R2 bucket, with a CORS rule that allows `GET` and `HEAD` from the site, accepts the `range` and `if-match` headers and exposes `etag`. The sun table is already gzip-compressed and the browser inflates it itself, so it must not be served with `Content-Encoding: gzip`.
+1. Upload `cities.json` and each city's `.pmtiles`, `.json` and `.sun.bin` from `data/` to a public R2 bucket, with a CORS rule that allows `GET` and `HEAD` from the site, accepts the `range` and `if-match` headers and exposes `etag`. The sun table is already gzip-compressed and the browser inflates it itself, so it must not be served with `Content-Encoding: gzip`.
 2. Build with the bucket's address and publish `dist/` on Pages:
 
 ```sh
@@ -173,7 +175,7 @@ VITE_DATA_URL=https://data.example.com/ pnpm build
 npx wrangler pages deploy dist --project-name resolana --branch main
 ```
 
-The site opens Quito, or any other city you uploaded with `?ciudad=` and the name of its files, as in `?ciudad=santiago`.
+The site opens Quito, and lists every city in `cities.json` beside its title; `?ciudad=santiago` opens one directly.
 
 ## Limitations
 
