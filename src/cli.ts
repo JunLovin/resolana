@@ -1,47 +1,73 @@
 import { parseArgs } from 'node:util';
+import { mapCity } from './city.ts';
 import { loadElevation } from './dem.ts';
-import { around } from './geo.ts';
-import { AZIMUTH_BINS, HORIZON_REACH, horizonProfile } from './horizon.ts';
+import { type Bounds, grow } from './geo.ts';
+import { AZIMUTH_BINS, HORIZON_REACH, terrainHorizon } from './horizon.ts';
+import { ASSUMED_FLOORS } from './overture.ts';
 import { typicalYear } from './pvgis.ts';
-import { irradiation, PERFORMANCE_RATIO, sunPath } from './solar.ts';
+import { capacity, irradiation, PERFORMANCE_RATIO, sunPath, USABLE_ROOF_SHARE } from './solar.ts';
 
-const USAGE = 'Usage: resolana point --lat=<degrees> --lon=<degrees>';
+const USAGE = `Usage:
+  resolana point --lat=<degrees> --lon=<degrees>
+  resolana city --bbox=<west,south,east,north> [--out=roofs.pmtiles]`;
 const BLOCKS = '▁▂▃▄▅▆▇█';
 const SPARKLINE_CEILING = 45;
+const LARGEST_CITY = 1;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { lat: { type: 'string' }, lon: { type: 'string' } },
+  options: {
+    lat: { type: 'string' },
+    lon: { type: 'string' },
+    bbox: { type: 'string' },
+    out: { type: 'string', default: 'roofs.pmtiles' },
+  },
 });
-const lat = Number(values.lat);
-const lon = Number(values.lon);
 
-if (positionals[0] !== 'point' || !(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) {
+const number = (value: number, digits = 0) =>
+  value.toLocaleString('en-US', { maximumFractionDigits: digits });
+
+if (positionals[0] === 'point') await point(Number(values.lat), Number(values.lon));
+else if (positionals[0] === 'city') await city(parseBounds(values.bbox), values.out);
+else usage();
+
+function usage(): never {
   console.error(USAGE);
   process.exit(1);
 }
 
-const [elevationAt, { hours }] = await Promise.all([
-  loadElevation(around(lat, lon, HORIZON_REACH)),
-  typicalYear(lat, lon),
-]);
-const horizon = horizonProfile(elevationAt, lat, lon);
-const path = sunPath(hours, lat, lon);
-const open = irradiation(path, new Float64Array(AZIMUTH_BINS));
-const shaded = irradiation(path, horizon);
-const total = shaded.beam + shaded.diffuse;
-const highest = horizon.indexOf(Math.max(...horizon));
+function parseBounds(bbox = '') {
+  const [west, south, east, north] = bbox.split(',').map(Number);
+  const valid =
+    -180 <= west && west < east && east <= 180 && -90 <= south && south < north && north <= 90;
+  if (!valid) usage();
+  if ((east - west) * (north - south) > LARGEST_CITY) {
+    console.error(`That box covers more than ${LARGEST_CITY} square degree: pick one city.`);
+    process.exit(1);
+  }
+  return { south, west, north, east };
+}
 
-const number = (value: number, digits = 0) =>
-  value.toLocaleString('en-US', { maximumFractionDigits: digits });
-const sparkline = Array.from({ length: AZIMUTH_BINS / 2 }, (_, index) => {
-  const angle = Math.max(horizon[2 * index], horizon[2 * index + 1]);
-  return BLOCKS[
-    Math.min(BLOCKS.length - 1, Math.floor((angle / SPARKLINE_CEILING) * BLOCKS.length))
-  ];
-}).join('');
+async function point(lat: number, lon: number) {
+  if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) usage();
 
-console.log(`
+  const [elevationAt, { hours }] = await Promise.all([
+    loadElevation(grow({ south: lat, west: lon, north: lat, east: lon }, HORIZON_REACH)),
+    typicalYear(lat, lon),
+  ]);
+  const horizon = terrainHorizon(elevationAt, lat, lon);
+  const path = sunPath(hours, lat, lon);
+  const open = irradiation(path, new Float64Array(AZIMUTH_BINS));
+  const shaded = irradiation(path, horizon);
+  const total = shaded.beam + shaded.diffuse;
+  const highest = horizon.indexOf(Math.max(...horizon));
+  const sparkline = Array.from({ length: AZIMUTH_BINS / 2 }, (_, index) => {
+    const angle = Math.max(horizon[2 * index], horizon[2 * index + 1]);
+    const level = Math.floor((angle / SPARKLINE_CEILING) * BLOCKS.length);
+    return BLOCKS[Math.min(BLOCKS.length - 1, level)];
+  }).join('');
+
+  console.log(`
 ${lat}, ${lon} · ${number(elevationAt(lat, lon))} m
 
 Horizon      ${sparkline}  highest ${number(horizon[highest], 1)}° at ${(highest * 360) / AZIMUTH_BINS}°
@@ -50,3 +76,25 @@ Irradiation  ${number(total)} kWh/m² a year (beam ${number(shaded.beam)}, diffu
 Shading      ${number((1 - total / (open.beam + open.diffuse)) * 100, 1)}% lost to the terrain
 Yield        ${number(total * PERFORMANCE_RATIO)} kWh per kWp a year
 `);
+}
+
+async function city(bounds: Bounds, output: string) {
+  const { release, buildings, roofs, seconds, bytes } = await mapCity(bounds, output);
+  const sources = Object.groupBy(buildings, (building) => building.source);
+  const yields = Float64Array.from(roofs, (roof) => roof.specificYield).sort();
+  const shades = Float64Array.from(roofs, (roof) => roof.shade).sort();
+  const quantile = (sorted: Float64Array, share: number) =>
+    sorted[Math.floor(share * (sorted.length - 1))];
+  const peakPower = roofs.reduce((sum, roof) => sum + capacity(roof.area), 0);
+  const energy = roofs.reduce((sum, roof) => sum + capacity(roof.area) * roof.specificYield, 0);
+
+  console.log(`
+${number(buildings.length)} buildings from Overture ${release} · roofs assessed in ${number(seconds.roofs)} s · ${number(seconds.total)} s in all
+
+Heights      ${number(sources.height?.length ?? 0)} measured · ${number(sources.floors?.length ?? 0)} from floors · ${number(sources.assumed?.length ?? 0)} assumed at ${ASSUMED_FLOORS} floors
+Yield        median ${number(quantile(yields, 0.5))} kWh per kWp a year · middle 80% ${number(quantile(yields, 0.1))} to ${number(quantile(yields, 0.9))}
+Shade        median ${number(quantile(shades, 0.5) * 100, 1)}% · ${number(shades.filter((shade) => shade > 0.1).length)} roofs lose more than 10%
+Potential    ${number(peakPower / 1000)} MWp on ${USABLE_ROOF_SHARE * 100}% of the roof area · ${number(energy / 1e6)} GWh a year
+Tiles        ${output} · ${number(bytes / 1e6, 1)} MB
+`);
+}

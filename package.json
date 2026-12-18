@@ -17,9 +17,11 @@
     "check": "biome check . && tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
     "point": "node src/cli.ts point",
-    "validate": "node scripts/validate.ts"
+    "validate": "node scripts/validate.ts",
+    "city": "node src/cli.ts city"
   },
   "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
     "geotiff": "3.0.5"
   },
   "devDependencies": {

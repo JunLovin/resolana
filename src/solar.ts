@@ -1,10 +1,10 @@
 import { RAD } from './geo.ts';
-import { AZIMUTH_BINS } from './horizon.ts';
+import { AZIMUTH_BINS, BIN_WIDTH } from './horizon.ts';
 import { sunPosition } from './sun.ts';
 
 export const PERFORMANCE_RATIO = 0.78;
-
-const BIN_WIDTH = 360 / AZIMUTH_BINS;
+export const USABLE_ROOF_SHARE = 0.6;
+export const PEAK_POWER_PER_PANEL_M2 = 0.2;
 
 export type HourlyIrradiance = { time: number; global: number; diffuse: number };
 
@@ -64,4 +64,8 @@ function firstAbove(sorted: Float64Array, value: number) {
     else low = middle + 1;
   }
   return low;
+}
+
+export function capacity(roofArea: number) {
+  return roofArea * USABLE_ROOF_SHARE * PEAK_POWER_PER_PANEL_M2;
 }
