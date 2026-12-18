@@ -3,7 +3,6 @@ import './style.css';
 import {
   addProtocol,
   GeolocateControl,
-  type MapGeoJSONFeature,
   Map as MapLibre,
   NavigationControl,
   setWorkerUrl,
@@ -11,8 +10,9 @@ import {
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 import type { CitySummary } from '../src/city.ts';
-import { basemap } from './basemap.ts';
-import { panel, type RoofProperties } from './panel.ts';
+import { basemap, ROOFS } from './basemap.ts';
+import { panel } from './panel.ts';
+import { type Roof, roofAt } from './pick.ts';
 
 const CITY = 'quito';
 const VIEW = {
@@ -45,18 +45,16 @@ const map = new MapLibre({
 map.addControl(new NavigationControl({ visualizePitch: true }));
 map.addControl(new GeolocateControl({ positionOptions: { enableHighAccuracy: true } }));
 
-let selected: MapGeoJSONFeature | undefined;
+let selected: Roof | undefined;
 
-function select(roof?: MapGeoJSONFeature) {
-  if (selected) map.setFeatureState(selected, { selected: false });
+function select(roof?: Roof) {
+  if (selected) map.setFeatureState({ ...ROOFS, id: selected.id }, { selected: false });
   selected = roof;
-  if (roof) map.setFeatureState(roof, { selected: true });
-  show(roof?.properties as RoofProperties | undefined);
+  if (roof) map.setFeatureState({ ...ROOFS, id: roof.id }, { selected: true });
+  show(roof?.properties);
 }
 
-map.on('click', (event) =>
-  select(map.queryRenderedFeatures(event.point, { layers: ['roofs'] })[0]),
-);
+map.on('click', (event) => select(roofAt(map, event.point)));
 map.on('mouseenter', 'roofs', () => {
   map.getCanvas().style.cursor = 'pointer';
 });

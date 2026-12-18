@@ -8,6 +8,7 @@ import type {
 export const NIGHT = '#0c1330';
 export const SUNLIGHT = ['#3b2516', '#7a3a14', '#c45f1b', '#ee9a2e', '#ffd257'];
 export const SCALE_PERCENTILES = [1, 5, 25, 50, 99];
+export const ROOFS = { source: 'roofs', sourceLayer: 'roofs' };
 const SELECTED = '#ffffff';
 
 const ROAD = '#1f2a5c';

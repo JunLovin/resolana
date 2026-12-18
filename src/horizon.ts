@@ -91,7 +91,7 @@ export function buildingHorizon(
 
 const azimuthOf = (x: number, y: number) => (Math.atan2(x, y) / RAD + 360) % 360;
 
-function contains(ring: Float64Array, x: number, y: number) {
+export function contains(ring: ArrayLike<number>, x: number, y: number) {
   let inside = false;
   for (let i = 0; i + 3 < ring.length; i += 2) {
     const ax = ring[i];
