@@ -20,6 +20,7 @@
     "test": "node --test \"src/**/*.test.ts\"",
     "point": "node src/cli.ts point",
     "validate": "node scripts/validate.ts",
+    "record": "node scripts/record.ts",
     "city": "node src/cli.ts city"
   },
   "dependencies": {
