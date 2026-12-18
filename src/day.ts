@@ -1,0 +1,62 @@
+import { AZIMUTH_BINS, BIN_WIDTH } from './horizon.ts';
+import { sunPosition } from './sun.ts';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const MINUTES_PER_DAY = 1440;
+
+export const KEY_DAYS = [
+  Date.UTC(2026, 2, 20),
+  Date.UTC(2026, 5, 21),
+  Date.UTC(2026, 8, 22),
+  Date.UTC(2026, 11, 21),
+];
+
+export type Day = { midnight: number; sunrise: number; altitudes: number[]; bins: number[] };
+
+export type SunWindow = { late: number; early: number };
+
+export const utcOffset = (lon: number) => Math.round(lon / 15);
+
+export function daySun(day: number, lat: number, lon: number): Day {
+  const midnight = day - utcOffset(lon) * HOUR;
+  const altitudes: number[] = [];
+  const bins: number[] = [];
+  let sunrise = -1;
+  for (let minute = 0; minute < MINUTES_PER_DAY; minute++) {
+    const { azimuth, altitude } = sunPosition(midnight + minute * MINUTE, lat, lon);
+    if (altitude <= 0) {
+      if (sunrise >= 0) break;
+      continue;
+    }
+    if (sunrise < 0) sunrise = minute;
+    altitudes.push(altitude);
+    bins.push(Math.round(azimuth / BIN_WIDTH) % AZIMUTH_BINS);
+  }
+  return { midnight, sunrise, altitudes, bins };
+}
+
+export function sunWindow({ altitudes, bins }: Day, horizon: ArrayLike<number>): SunWindow {
+  const lit = (minute: number) => altitudes[minute] > horizon[bins[minute]];
+  let first = 0;
+  while (first < altitudes.length && !lit(first)) first++;
+  if (first === altitudes.length) return { late: first, early: 0 };
+  let last = altitudes.length - 1;
+  while (!lit(last)) last--;
+  return { late: first, early: altitudes.length - 1 - last };
+}
+
+export function packWindows(places: SunWindow[][]) {
+  const table = new Uint16Array(places.length * (places[0]?.length ?? 0) * 2);
+  places.forEach((windows, place) => {
+    windows.forEach(({ late, early }, day) => {
+      const at = (day * places.length + place) * 2;
+      table[at] = late;
+      table[at + 1] = early;
+    });
+  });
+  return table;
+}
+
+export const windowsOn = (table: Uint16Array, places: number, day: number) =>
+  table.subarray(day * places * 2, (day + 1) * places * 2);

@@ -19,6 +19,25 @@
     <div id="map"></div>
 
     <aside class="panel">
+      <section class="clock" aria-label="El sol de un día">
+        <button id="start-day" class="start" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          Ver un día de sol
+        </button>
+        <p id="sun-status" class="status" role="status"></p>
+        <div id="day-controls" class="day-controls" hidden>
+          <button id="play" class="play" type="button" aria-label="Reproducir">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
+          </button>
+          <output id="time" class="time" for="minute"></output>
+          <input id="minute" class="minute" type="range" step="1" aria-label="Hora del día" />
+          <fieldset id="dates" class="choice dates">
+            <legend class="hidden-label">Día del año</legend>
+          </fieldset>
+          <button id="year" class="year" type="button">Todo el año</button>
+        </div>
+      </section>
+
       <header class="brand">
         <h1>Resolana</h1>
         <p class="tagline">La energía que el sol deja en cada techo de Quito.</p>
@@ -51,6 +70,7 @@
         </div>
         <p id="per-panel"></p>
         <p id="shade" class="quiet"></p>
+        <p id="sunlit" class="sunlit" hidden></p>
 
         <form id="home" class="home">
           <h3>Tu casa</h3>
@@ -91,6 +111,7 @@
         <div id="scale" class="scale"></div>
         <div id="scale-values" class="scale-values"></div>
         <div class="scale-ends"><span>Más sombra</span><span>Más sol</span></div>
+        <p class="shade-key">A la sombra en este momento</p>
       </figure>
     </aside>
   </body>

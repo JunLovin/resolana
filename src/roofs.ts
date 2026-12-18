@@ -1,3 +1,4 @@
+import { type Day, type SunWindow, sunWindow } from './day.ts';
 import { localFrame, RAD, snap } from './geo.ts';
 import {
   AZIMUTH_BINS,
@@ -14,7 +15,7 @@ export const TERRAIN_STEP = 0.001;
 
 export type ClimateAt = (lat: number, lon: number) => SunPath;
 
-export type Roof = { area: number; specificYield: number; shade: number };
+export type Roof = { area: number; specificYield: number; shade: number; sun: SunWindow[] };
 
 type Shape = {
   x: number;
@@ -33,6 +34,7 @@ export function assessRoofs(
   buildings: Building[],
   elevationAt: ElevationAt,
   climateAt: ClimateAt,
+  days: Day[],
 ): Roof[] {
   const frame = localFrame(...centreOf(buildings));
   const shapes = buildings.map((building) => {
@@ -83,6 +85,7 @@ export function assessRoofs(
       area: shape.area,
       specificYield: total * PERFORMANCE_RATIO,
       shade: 1 - total / (open.beam + open.diffuse),
+      sun: days.map((day) => sunWindow(day, horizon)),
     };
   });
 }
