@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
@@ -77,6 +77,7 @@ export async function mapCity(city: City, output: string) {
   await writeFile(`${output}.json`, JSON.stringify(summary));
   const windows = packWindows([...roofs.map((roof) => roof.sun), ...ground.windows]);
   await writeFile(`${output}.sun.bin`, gzipSync(windows));
+  await indexCity(join(dirname(output), 'cities.json'), basename(output), city.name);
 
   return {
     summary,
@@ -86,6 +87,15 @@ export async function mapCity(city: City, output: string) {
     seconds: { total: (performance.now() - started) / 1000, roofs: (assessed - assessing) / 1000 },
     bytes: (await stat(tiles)).size,
   };
+}
+
+export async function indexCity(index: string, id: string, name: string) {
+  const cities: Record<string, string> = JSON.parse(
+    await readFile(index, 'utf8').catch(() => '{}'),
+  );
+  cities[id] = name;
+  const byName = Object.entries(cities).sort(([, a], [, b]) => a.localeCompare(b, 'es'));
+  await writeFile(index, JSON.stringify(Object.fromEntries(byName)));
 }
 
 export function groundWindows(bounds: Bounds, elevationAt: ElevationAt, days: Day[]) {
