@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clockOffset, daySun, KEY_DAYS, packWindows, sunWindow, windowsOn } from './day.ts';
+import {
+  clockOffset,
+  daySun,
+  KEY_DAYS,
+  packWindows,
+  sunWindow,
+  windowsOn,
+  windowTurns,
+} from './day.ts';
 import { AZIMUTH_BINS, BIN_WIDTH } from './horizon.ts';
 
 const LAT = -0.22;
@@ -74,4 +82,14 @@ test('packs each day of windows together, place by place', () => {
   ]);
   assert.deepEqual([...windowsOn(table, 2, 0)], [1, 2, 5, 6]);
   assert.deepEqual([...windowsOn(table, 2, 1)], [3, 4, 7, 8]);
+});
+
+test('finds the places whose sun comes or goes between two minutes', () => {
+  const windows = Uint16Array.from([2, 3, 0, 0, 10, 0]);
+  const turning = windowTurns(windows, 3, 10);
+  assert.deepEqual([...turning(0, 0)], [1]);
+  assert.deepEqual([...turning(1, 6)], [0]);
+  assert.deepEqual([...turning(3, 7)], [0]);
+  assert.deepEqual([...turning(-40, 50)], [1, 0, 0, 1, 2, 2]);
+  assert.deepEqual([...turning(11, 50)], []);
 });

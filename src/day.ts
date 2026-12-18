@@ -66,3 +66,21 @@ export function packWindows(places: SunWindow[][]) {
 
 export const windowsOn = (table: Uint16Array, places: number, day: number) =>
   table.subarray(day * places * 2, (day + 1) * places * 2);
+
+export function windowTurns(windows: Uint16Array, places: number, length: number) {
+  const starts = new Uint32Array(length + 2);
+  const turns = (place: number) => [windows[2 * place], length - windows[2 * place + 1]];
+  for (let place = 0; place < places; place++) {
+    for (const minute of turns(place)) starts[minute + 1]++;
+  }
+  for (let minute = 1; minute < starts.length; minute++) starts[minute] += starts[minute - 1];
+  const ordered = new Uint32Array(2 * places);
+  const next = starts.slice();
+  for (let place = 0; place < places; place++) {
+    for (const minute of turns(place)) ordered[next[minute]++] = place;
+  }
+  return (from: number, to: number) => {
+    const at = (minute: number) => starts[Math.min(length + 1, Math.max(0, minute))];
+    return ordered.subarray(at(from), at(to + 1));
+  };
+}

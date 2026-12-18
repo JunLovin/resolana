@@ -1,6 +1,6 @@
 import type { CanvasSource, Map as MapLibre } from 'maplibre-gl';
 import type { CitySummary } from '../src/city.ts';
-import { type Day, daySun, windowsOn } from '../src/day.ts';
+import { type Day, daySun, windowsOn, windowTurns } from '../src/day.ts';
 import { sunPosition } from '../src/sun.ts';
 import { DAY_ROOFS, DUSK, NIGHT_RGB, ROOFS, roofLayer, YEAR_LIGHT, YEAR_SUN } from './basemap.ts';
 
@@ -24,6 +24,9 @@ export async function sunlight(map: MapLibre, summary: CitySummary, table: Uint1
   const places = roofs + columns * rows;
   const days = new Map<number, Day>();
   const sunlit = new Uint8Array(roofs);
+  let lighting:
+    | { day: number; minute: number; turning: ReturnType<typeof windowTurns> }
+    | undefined;
   let depthDrawn = 0;
 
   const canvas = Object.assign(document.createElement('canvas'), {
@@ -77,13 +80,28 @@ export async function sunlight(map: MapLibre, summary: CitySummary, table: Uint1
     return day;
   }
 
-  function lightRoofs(lit: (id: number) => boolean) {
-    for (let id = 0; id < roofs; id++) {
-      const light = lit(id) ? 1 : 0;
-      if (light === sunlit[id]) continue;
-      sunlit[id] = light;
-      map.setFeatureState({ ...DAY_ROOFS, id }, { sunlit: light === 1 });
+  function lightRoofs(index: number, minute: number) {
+    const { sunrise, altitudes } = dayOf(index);
+    const windows = windowsOn(table, places, index);
+    const now = Math.floor(minute) - sunrise;
+    const light = (id: number) => {
+      const lit = now >= windows[2 * id] && now < altitudes.length - windows[2 * id + 1] ? 1 : 0;
+      if (lit === sunlit[id]) return;
+      sunlit[id] = lit;
+      map.setFeatureState({ ...DAY_ROOFS, id }, { sunlit: lit === 1 });
+    };
+    if (lighting?.day === index) {
+      const { minute: before, turning } = lighting;
+      for (const id of turning(Math.min(before, now) + 1, Math.max(before, now))) light(id);
+    } else {
+      lighting = {
+        day: index,
+        minute: now,
+        turning: windowTurns(windows, roofs, altitudes.length),
+      };
+      for (let id = 0; id < roofs; id++) light(id);
     }
+    lighting.minute = now;
   }
 
   function groundWindows(windows: Uint16Array, from: number, to: number) {
@@ -146,10 +164,7 @@ export async function sunlight(map: MapLibre, summary: CitySummary, table: Uint1
       map.setGlobalStateProperty('azimuth', azimuth);
       map.setLight({ ...YEAR_LIGHT, position: [1.5, azimuth, 90 - Math.max(0, altitude)] });
 
-      const windows = windowsOn(table, places, index);
-      const from = day.sunrise;
-      const to = day.sunrise + day.altitudes.length;
-      lightRoofs((id) => minute >= from + windows[2 * id] && minute < to - windows[2 * id + 1]);
+      lightRoofs(index, minute);
       const depth = DARKEST_SHADOW * Math.min(1, Math.max(0, altitude / DUSK));
       shadeGround(index, minute, depth);
     },
