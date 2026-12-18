@@ -13,7 +13,7 @@ test('reads every percentile from the sorted values', () => {
 test('reads the ground row by row from the north-west, past the edges of the city', () => {
   const bounds = { south: -0.23, west: -78.52, north: -0.21, east: -78.5 };
   const ridgeToTheEast = (_lat: number, lon: number) => (lon > -78.45 ? 4000 : 2800);
-  const equinox = daySun(KEY_DAYS[0], -0.22, -78.51);
+  const equinox = daySun(KEY_DAYS[0], -0.22, -78.51, 'America/Guayaquil');
   const { grid, windows } = groundWindows(bounds, ridgeToTheEast, [equinox]);
   assert.equal(windows.length, grid.columns * grid.rows);
   assert.ok(grid.west < bounds.west && grid.north > bounds.north);

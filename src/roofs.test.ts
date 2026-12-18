@@ -83,7 +83,7 @@ test('reads the climate where each roof stands', () => {
 });
 
 test('a tower to the east keeps the morning sun off the house beside it', () => {
-  const equinox = daySun(KEY_DAYS[0], LAT, LON);
+  const equinox = daySun(KEY_DAYS[0], LAT, LON, 'America/Guayaquil');
   const [house, tower] = assessRoofs(
     [block(0, 0, 10, 10, 6), block(25, 0, 10, 10, 60)],
     flat,

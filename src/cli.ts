@@ -1,8 +1,8 @@
 import { parseArgs } from 'node:util';
-import { mapCity, percentiles } from './city.ts';
-import { KEY_DAYS } from './day.ts';
+import { type City, mapCity, percentiles, type View } from './city.ts';
+import { clockOffset, KEY_DAYS } from './day.ts';
 import { loadElevation } from './dem.ts';
-import { type Bounds, grow } from './geo.ts';
+import { grow } from './geo.ts';
 import { AZIMUTH_BINS, HORIZON_REACH, terrainHorizon } from './horizon.ts';
 import { ASSUMED_FLOORS } from './overture.ts';
 import { typicalYear } from './pvgis.ts';
@@ -10,7 +10,10 @@ import { capacity, irradiation, PERFORMANCE_RATIO, sunPath, USABLE_ROOF_SHARE } 
 
 const USAGE = `Usage:
   resolana point --lat=<degrees> --lon=<degrees>
-  resolana city --bbox=<west,south,east,north> [--out=data/city]`;
+  resolana city <name> --bbox=<west,south,east,north> --zone=<time zone> [--view=<zoom/lat/lon/bearing/pitch>]
+
+A city's files go to data/, named after it. The time zone is an IANA name such as America/Guayaquil,
+and the view is the end of the map's address once you have framed the city, as in #13.3/-0.193/-78.483/-72/66.`;
 const BLOCKS = '▁▂▃▄▅▆▇█';
 const SPARKLINE_CEILING = 45;
 const LARGEST_CITY = 1;
@@ -26,7 +29,8 @@ const { positionals, values } = parseArgs({
     lat: { type: 'string' },
     lon: { type: 'string' },
     bbox: { type: 'string' },
-    out: { type: 'string', default: 'data/city' },
+    zone: { type: 'string' },
+    view: { type: 'string' },
   },
 });
 
@@ -34,12 +38,31 @@ const number = (value: number, digits = 0) =>
   value.toLocaleString('en-US', { maximumFractionDigits: digits });
 
 if (positionals[0] === 'point') await point(Number(values.lat), Number(values.lon));
-else if (positionals[0] === 'city') await city(parseBounds(values.bbox), values.out);
+else if (positionals[0] === 'city' && positionals[1]) await city(parseCity(positionals[1]));
 else usage();
 
 function usage(): never {
   console.error(USAGE);
   process.exit(1);
+}
+
+function parseCity(name: string): City {
+  const zone = values.zone ?? '';
+  try {
+    clockOffset(zone);
+  } catch {
+    usage();
+  }
+  const city: City = { name, bounds: parseBounds(values.bbox), zone };
+  if (values.view) city.view = parseView(values.view);
+  return city;
+}
+
+function parseView(view: string): View {
+  const numbers = view.replace(/^#/, '').split('/').map(Number);
+  if (numbers.length !== 5 || !numbers.every(Number.isFinite)) usage();
+  const [zoom, lat, lon, bearing, pitch] = numbers;
+  return { center: [lon, lat], zoom, bearing, pitch };
 }
 
 function parseBounds(bbox = '') {
@@ -84,8 +107,9 @@ Yield        ${number(total * PERFORMANCE_RATIO)} kWh per kWp a year
 `);
 }
 
-async function city(bounds: Bounds, output: string) {
-  const { summary, buildings, roofs, tiles, seconds, bytes } = await mapCity(bounds, output);
+async function city(place: City) {
+  const output = `data/${slugOf(place.name)}`;
+  const { summary, buildings, roofs, tiles, seconds, bytes } = await mapCity(place, output);
   const { release, yieldPercentiles: yields } = summary;
   const sources = Object.groupBy(buildings, (building) => building.source);
   const shades = percentiles(roofs.map((roof) => roof.shade));
@@ -105,4 +129,13 @@ Sun          on ${EQUINOX} the median roof sees the sun ${lateness[50]} min afte
 Potential    ${number(peakPower / 1000)} MWp on ${USABLE_ROOF_SHARE * 100}% of the roof area · ${number(energy / 1e6)} GWh a year
 Tiles        ${tiles} · ${number(bytes / 1e6, 1)} MB
 `);
+}
+
+function slugOf(name: string) {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 }

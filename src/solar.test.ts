@@ -7,6 +7,7 @@ import { sunPosition } from './sun.ts';
 
 const LAT = -0.22;
 const LON = -78.51;
+const ZONE = 'America/Guayaquil';
 
 const year = syntheticYear(LAT, LON);
 const path = sunPath(year, LAT, LON);
@@ -60,7 +61,7 @@ test('agrees with a brute-force sum over every hour of the year', () => {
 });
 
 test('spreads a day of light over the local hours, brightest around noon', () => {
-  const shares = daylight(year, LON);
+  const shares = daylight(year, ZONE);
   assert.ok(Math.abs(shares.reduce((sum, share) => sum + share, 0) - 1) < 1e-12);
   assert.equal(shares.indexOf(Math.max(...shares)), 12);
   assert.equal(shares[0], 0);

@@ -16,13 +16,9 @@ import { panel } from './panel.ts';
 import { type Roof, roofAt } from './pick.ts';
 import { loadWindows, sunlight } from './sun.ts';
 
-const CITY = 'quito';
-const VIEW = {
-  center: [-78.483, -0.193] as [number, number],
-  zoom: 13.3,
-  pitch: 66,
-  bearing: -72,
-};
+const CITY =
+  new URLSearchParams(location.search).get('ciudad')?.replace(/[^a-z0-9-]/g, '') || 'quito';
+const FIT_PITCH = 60;
 const data = new URL(import.meta.env.VITE_DATA_URL ?? '/', location.href);
 
 setWorkerUrl(workerUrl);
@@ -34,12 +30,18 @@ if (!response?.ok) {
   throw new Error(`Could not load ${CITY}.json from ${data}`);
 }
 const summary: CitySummary = await response.json();
+const { name, bounds, view } = summary;
+document.title = `Resolana: el sol en cada techo de ${name}`;
+for (const place of document.querySelectorAll('[data-city]')) place.textContent = name;
 const show = panel(summary);
 
 const map = new MapLibre({
   container: 'map',
   style: basemap(`pmtiles://${new URL(`${CITY}.pmtiles`, data)}`, summary.yieldPercentiles),
-  ...VIEW,
+  ...(view ?? {
+    bounds: [bounds.west, bounds.south, bounds.east, bounds.north],
+    fitBoundsOptions: { pitch: FIT_PITCH },
+  }),
   maxPitch: 80,
   hash: true,
   attributionControl: { compact: true },
