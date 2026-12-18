@@ -5,8 +5,9 @@ import { dirname } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
+import { gzipSync } from 'node:zlib';
 import { cacheFile } from './cache.ts';
-import { type Day, daySun, KEY_DAYS, sunWindow } from './day.ts';
+import { type Day, daySun, KEY_DAYS, packWindows, sunWindow } from './day.ts';
 import { loadElevation } from './dem.ts';
 import { type Bounds, grow, snap } from './geo.ts';
 import { type ElevationAt, HORIZON_REACH, terrainHorizon } from './horizon.ts';
@@ -25,11 +26,14 @@ const ATTRIBUTION = [
   'Climate: PVGIS, European Union',
 ].join(' · ');
 
+export type Grid = { west: number; north: number; step: number; columns: number; rows: number };
+
 export type CitySummary = {
   release: string;
   roofs: number;
   yieldPercentiles: number[];
   daylight: number[];
+  sun: { lat: number; lon: number; days: number[]; ground: Grid };
 };
 
 export async function mapCity(bounds: Bounds, output: string) {
@@ -46,6 +50,7 @@ export async function mapCity(bounds: Bounds, output: string) {
   const assessing = performance.now();
   const roofs = assessRoofs(buildings, elevationAt, climate.climateAt, days);
   const assessed = performance.now();
+  const ground = groundWindows(bounds, elevationAt, days);
 
   const tiles = `${output}.pmtiles`;
   const features = cacheFile(`roofs ${output}`, '.geojsonseq');
@@ -61,8 +66,11 @@ export async function mapCity(bounds: Bounds, output: string) {
     roofs: roofs.length,
     yieldPercentiles: percentiles(roofs.map((roof) => roof.specificYield)).map(Math.round),
     daylight: climate.daylight,
+    sun: { lat, lon, days: KEY_DAYS, ground: ground.grid },
   };
   await writeFile(`${output}.json`, JSON.stringify(summary));
+  const windows = packWindows([...roofs.map((roof) => roof.sun), ...ground.windows]);
+  await writeFile(`${output}.sun.bin`, gzipSync(windows));
 
   return {
     summary,
@@ -146,7 +154,7 @@ function* lines(buildings: Building[], roofs: Roof[]) {
       specificYield: Math.round(roof.specificYield),
       shade: Math.round(roof.shade * 1000) / 10,
     };
-    yield `{"type":"Feature","properties":${JSON.stringify(properties)},"geometry":${building.geometry}}\n`;
+    yield `{"type":"Feature","id":${index},"properties":${JSON.stringify(properties)},"geometry":${building.geometry}}\n`;
   }
 }
 
@@ -161,7 +169,6 @@ async function tile(features: string, output: string) {
     '--maximum-zoom=16',
     '--maximum-tile-bytes=2500000',
     '--drop-densest-as-needed',
-    '--generate-ids',
     '--no-tiny-polygon-reduction-at-maximum-zoom',
     '--read-parallel',
     '--quiet',

@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import { mapCity, percentiles } from './city.ts';
+import { KEY_DAYS } from './day.ts';
 import { loadElevation } from './dem.ts';
 import { type Bounds, grow } from './geo.ts';
 import { AZIMUTH_BINS, HORIZON_REACH, terrainHorizon } from './horizon.ts';
@@ -13,6 +14,11 @@ const USAGE = `Usage:
 const BLOCKS = '▁▂▃▄▅▆▇█';
 const SPARKLINE_CEILING = 45;
 const LARGEST_CITY = 1;
+const EQUINOX = new Date(KEY_DAYS[0]).toLocaleDateString('en-GB', {
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+});
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -83,6 +89,9 @@ async function city(bounds: Bounds, output: string) {
   const { release, yieldPercentiles: yields } = summary;
   const sources = Object.groupBy(buildings, (building) => building.source);
   const shades = percentiles(roofs.map((roof) => roof.shade));
+  const [lateness, earliness] = (['late', 'early'] as const).map((end) =>
+    percentiles(roofs.map((roof) => roof.sun[0][end])),
+  );
   const peakPower = roofs.reduce((sum, roof) => sum + capacity(roof.area), 0);
   const energy = roofs.reduce((sum, roof) => sum + capacity(roof.area) * roof.specificYield, 0);
 
@@ -92,6 +101,7 @@ ${number(buildings.length)} buildings from Overture ${release} · roofs assessed
 Heights      ${number(sources.height?.length ?? 0)} measured · ${number(sources.floors?.length ?? 0)} from floors · ${number(sources.assumed?.length ?? 0)} assumed at ${ASSUMED_FLOORS} floors
 Yield        median ${number(yields[50])} kWh per kWp a year · middle 80% ${number(yields[10])} to ${number(yields[90])}
 Shade        median ${number(shades[50] * 100, 1)}% · ${number(roofs.filter((roof) => roof.shade > 0.1).length)} roofs lose more than 10%
+Sun          on ${EQUINOX} the median roof sees the sun ${lateness[50]} min after sunrise and loses it ${earliness[50]} min before sunset
 Potential    ${number(peakPower / 1000)} MWp on ${USABLE_ROOF_SHARE * 100}% of the roof area · ${number(energy / 1e6)} GWh a year
 Tiles        ${tiles} · ${number(bytes / 1e6, 1)} MB
 `);

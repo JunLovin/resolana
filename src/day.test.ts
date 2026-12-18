@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { daySun, KEY_DAYS, sunWindow } from './day.ts';
+import { daySun, KEY_DAYS, packWindows, sunWindow, windowsOn } from './day.ts';
 import { AZIMUTH_BINS, BIN_WIDTH } from './horizon.ts';
 
 const LAT = -0.22;
@@ -45,4 +45,19 @@ test('a mountain to the west only shortens the afternoon', () => {
 test('a roof the sun never clears loses the whole day', () => {
   const never = { late: equinox.altitudes.length, early: 0 };
   assert.deepEqual(sunWindow(equinox, uniform(90)), never);
+});
+
+test('packs each day of windows together, place by place', () => {
+  const table = packWindows([
+    [
+      { late: 1, early: 2 },
+      { late: 3, early: 4 },
+    ],
+    [
+      { late: 5, early: 6 },
+      { late: 7, early: 8 },
+    ],
+  ]);
+  assert.deepEqual([...windowsOn(table, 2, 0)], [1, 2, 5, 6]);
+  assert.deepEqual([...windowsOn(table, 2, 1)], [3, 4, 7, 8]);
 });

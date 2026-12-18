@@ -45,3 +45,18 @@ export function sunWindow({ altitudes, bins }: Day, horizon: ArrayLike<number>):
   while (!lit(last)) last--;
   return { late: first, early: altitudes.length - 1 - last };
 }
+
+export function packWindows(places: SunWindow[][]) {
+  const table = new Uint16Array(places.length * (places[0]?.length ?? 0) * 2);
+  places.forEach((windows, place) => {
+    windows.forEach(({ late, early }, day) => {
+      const at = (day * places.length + place) * 2;
+      table[at] = late;
+      table[at + 1] = early;
+    });
+  });
+  return table;
+}
+
+export const windowsOn = (table: Uint16Array, places: number, day: number) =>
+  table.subarray(day * places * 2, (day + 1) * places * 2);
