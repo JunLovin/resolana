@@ -70,6 +70,7 @@ export function basemap(roofs: string, yieldPercentiles: number[]): StyleSpecifi
       relief: TERRAIN,
       roofs: { type: 'vector', url: roofs },
     },
+    projection: { type: 'globe' },
     terrain: { source: 'terrain', exaggeration: 1 },
     sky: {
       'sky-color': bySun([
@@ -90,6 +91,7 @@ export function basemap(roofs: string, yieldPercentiles: number[]): StyleSpecifi
       'sky-horizon-blend': 0.7,
       'horizon-fog-blend': 0.6,
       'fog-ground-blend': 0.7,
+      'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.35, 4, 0.2, 7, 0],
     },
     light: YEAR_LIGHT,
     layers: [
@@ -130,7 +132,37 @@ export function basemap(roofs: string, yieldPercentiles: number[]): StyleSpecifi
         type: 'fill',
         source: 'streets',
         'source-layer': 'water',
-        paint: { 'fill-color': '#081a45' },
+        paint: { 'fill-color': '#0b2156' },
+      },
+      {
+        id: 'states',
+        type: 'line',
+        source: 'streets',
+        'source-layer': 'boundary',
+        minzoom: 4,
+        filter: ['all', ['==', ['get', 'admin_level'], 4], ['!=', ['get', 'maritime'], 1]],
+        paint: {
+          'line-color': '#2b3878',
+          'line-width': width([
+            [4, 0.5],
+            [10, 1.2],
+          ]),
+          'line-dasharray': [3, 2],
+        },
+      },
+      {
+        id: 'countries',
+        type: 'line',
+        source: 'streets',
+        'source-layer': 'boundary',
+        filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
+        paint: {
+          'line-color': '#5a6ab4',
+          'line-width': width([
+            [0, 0.8],
+            [8, 1.8],
+          ]),
+        },
       },
       {
         id: 'minor-roads',
@@ -205,6 +237,7 @@ export function basemap(roofs: string, yieldPercentiles: number[]): StyleSpecifi
         type: 'symbol',
         source: 'streets',
         'source-layer': 'place',
+        minzoom: 5,
         filter: classIn(['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood']),
         layout: {
           'text-field': NAME,
@@ -213,6 +246,21 @@ export function basemap(roofs: string, yieldPercentiles: number[]): StyleSpecifi
           'text-max-width': 8,
         },
         paint: { 'text-color': '#dfe3f5', 'text-halo-color': NIGHT, 'text-halo-width': 1.5 },
+      },
+      {
+        id: 'nations',
+        type: 'symbol',
+        source: 'streets',
+        'source-layer': 'place',
+        maxzoom: 8,
+        filter: classIn(['continent', 'country']),
+        layout: {
+          'text-field': NAME,
+          'text-font': FONT,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 1, 11, 6, 15],
+          'text-max-width': 7,
+        },
+        paint: { 'text-color': LABEL, 'text-halo-color': NIGHT, 'text-halo-width': 1.5 },
       },
     ],
   };
