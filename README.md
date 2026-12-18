@@ -7,6 +7,8 @@ How much solar energy can a roof in Quito produce, and how long would it keep th
 
 In Quito, _resolana_ is the sun that burns through the clouds.
 
+**[Open the map](https://resolana.pages.dev)**, or [eastern Santiago de Chile](https://resolana.pages.dev/?ciudad=santiago).
+
 ![A day of sun over Quito's 781,393 roofs on 21 December, from dawn to dusk, with Pichincha's shadow crossing the city in the afternoon](docs/day.gif)
 
 ## The map
@@ -168,6 +170,7 @@ The map is a static site and each city's data are three files. The tiles weigh m
 
 ```sh
 VITE_DATA_URL=https://data.example.com/ pnpm build
+npx wrangler pages deploy dist --project-name resolana --branch main
 ```
 
 The site opens Quito, or any other city you uploaded with `?ciudad=` and the name of its files, as in `?ciudad=santiago`.
