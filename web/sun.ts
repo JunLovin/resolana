@@ -41,6 +41,9 @@ export function sunlight(map: MapLibre, summary: CitySummary, table: Uint16Array
     });
   const across = nodes(canvas.width, columns);
   const down = nodes(canvas.height, rows);
+  const sunUp = new Float32Array(canvas.width * canvas.height);
+  const sunDown = new Float32Array(sunUp.length);
+  let groundDay = -1;
 
   const [left, top] = [west - step / 2, north + step / 2];
   const [right, bottom] = [left + columns * step, top - rows * step];
@@ -79,18 +82,9 @@ export function sunlight(map: MapLibre, summary: CitySummary, table: Uint16Array
     }
   }
 
-  function shadeGround(
-    windows: Uint16Array,
-    from: number,
-    to: number,
-    minute: number,
-    depth: number,
-  ) {
-    if (depth === 0 && depthDrawn === 0) return;
-    depthDrawn = depth;
-    const pixels = image.data;
+  function groundWindows(windows: Uint16Array, from: number, to: number) {
     const ground = 2 * roofs;
-    let pixel = 3;
+    let pixel = 0;
     for (const { near: r0, far: r1, weight: fy } of down) {
       for (const { near: c0, far: c1, weight: fx } of across) {
         const a = ground + 2 * (r0 * columns + c0);
@@ -103,11 +97,26 @@ export function sunlight(map: MapLibre, summary: CitySummary, table: Uint16Array
         const early =
           (windows[a + 1] * (1 - fx) + windows[b + 1] * fx) * (1 - fy) +
           (windows[c + 1] * (1 - fx) + windows[d + 1] * fx) * fy;
-        const margin = Math.min(minute - from - late, to - early - minute);
-        const light = Math.min(1, Math.max(0, margin / SOFT_EDGE + 0.5));
-        pixels[pixel] = 255 * depth * (1 - light);
-        pixel += 4;
+        sunUp[pixel] = from + late;
+        sunDown[pixel] = to - early;
+        pixel++;
       }
+    }
+  }
+
+  function shadeGround(index: number, minute: number, depth: number) {
+    if (depth === 0 && depthDrawn === 0) return;
+    depthDrawn = depth;
+    if (index !== groundDay) {
+      const { sunrise, altitudes } = dayOf(index);
+      groundWindows(windowsOn(table, places, index), sunrise, sunrise + altitudes.length);
+      groundDay = index;
+    }
+    const pixels = image.data;
+    for (let pixel = 0; pixel < sunUp.length; pixel++) {
+      const margin = Math.min(minute - sunUp[pixel], sunDown[pixel] - minute);
+      const light = Math.min(1, Math.max(0, margin / SOFT_EDGE + 0.5));
+      pixels[4 * pixel + 3] = 255 * depth * (1 - light);
     }
     context.putImageData(image, 0, 0);
     source.play();
@@ -139,7 +148,7 @@ export function sunlight(map: MapLibre, summary: CitySummary, table: Uint16Array
       const to = day.sunrise + day.altitudes.length;
       shadeRoofs((id) => minute < from + windows[2 * id] || minute >= to - windows[2 * id + 1]);
       const depth = DARKEST_SHADOW * Math.min(1, Math.max(0, altitude / DUSK));
-      shadeGround(windows, from, to, minute, depth);
+      shadeGround(index, minute, depth);
     },
 
     hide() {
