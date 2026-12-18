@@ -3,8 +3,8 @@
     "target": "es2024",
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "lib": ["es2024"],
-    "types": ["node"],
+    "lib": ["es2024", "dom"],
+    "types": ["node", "vite/client"],
     "strict": true,
     "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,
@@ -15,5 +15,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "scripts"]
+  "include": ["src", "scripts", "web", "vite.config.ts"]
 }

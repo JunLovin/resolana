@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { syntheticYear } from './fixtures/synthetic-year.ts';
 import { AZIMUTH_BINS } from './horizon.ts';
-import { irradiation, sunPath } from './solar.ts';
+import { daylight, irradiation, panelsOn, sunPath } from './solar.ts';
 import { sunPosition } from './sun.ts';
 
 const LAT = -0.22;
@@ -57,4 +57,16 @@ test('agrees with a brute-force sum over every hour of the year', () => {
     const expected = bruteForceBeam(horizon);
     assert.ok(Math.abs(irradiation(path, horizon).beam - expected) < 1e-9, `trial ${trial}`);
   }
+});
+
+test('spreads a day of light over the local hours, brightest around noon', () => {
+  const shares = daylight(year, LON);
+  assert.ok(Math.abs(shares.reduce((sum, share) => sum + share, 0) - 1) < 1e-12);
+  assert.equal(shares.indexOf(Math.max(...shares)), 12);
+  assert.equal(shares[0], 0);
+});
+
+test('counts the whole panels that fit on a roof', () => {
+  assert.equal(panelsOn(30), 9);
+  assert.equal(panelsOn(3), 0);
 });
