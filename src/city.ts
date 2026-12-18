@@ -28,7 +28,11 @@ const ATTRIBUTION = [
 
 export type Grid = { west: number; north: number; step: number; columns: number; rows: number };
 
-export type CitySummary = {
+export type View = { center: [number, number]; zoom: number; bearing: number; pitch: number };
+
+export type City = { name: string; bounds: Bounds; zone: string; view?: View };
+
+export type CitySummary = City & {
   release: string;
   roofs: number;
   yieldPercentiles: number[];
@@ -36,17 +40,18 @@ export type CitySummary = {
   sun: { lat: number; lon: number; days: number[]; ground: Grid };
 };
 
-export async function mapCity(bounds: Bounds, output: string) {
+export async function mapCity(city: City, output: string) {
+  const { bounds, zone } = city;
   const started = performance.now();
   const [{ release, buildings }, elevationAt, climate] = await Promise.all([
     loadBuildings(bounds),
     loadElevation(grow(bounds, HORIZON_REACH)),
-    loadClimate(bounds),
+    loadClimate(bounds, zone),
   ]);
 
   const lat = (bounds.south + bounds.north) / 2;
   const lon = (bounds.west + bounds.east) / 2;
-  const days = KEY_DAYS.map((day) => daySun(day, lat, lon));
+  const days = KEY_DAYS.map((day) => daySun(day, lat, lon, zone));
   const assessing = performance.now();
   const roofs = assessRoofs(buildings, elevationAt, climate.climateAt, days);
   const assessed = performance.now();
@@ -62,6 +67,7 @@ export async function mapCity(bounds: Bounds, output: string) {
     await rm(features, { force: true });
   }
   const summary: CitySummary = {
+    ...city,
     release,
     roofs: roofs.length,
     yieldPercentiles: percentiles(roofs.map((roof) => roof.specificYield)).map(Math.round),
@@ -109,7 +115,7 @@ export function climateLookup(bounds: Bounds, paths: Map<string, SunPath>): Clim
   };
 }
 
-async function loadClimate(bounds: Bounds) {
+async function loadClimate(bounds: Bounds, zone: string) {
   const paths = new Map<string, SunPath>();
   const days: number[][] = [];
   for (
@@ -124,7 +130,7 @@ async function loadClimate(bounds: Bounds) {
     ) {
       const { hours } = await typicalYear(lat, lon);
       paths.set(cellKey(lat, lon), sunPath(hours, lat, lon));
-      days.push(daylight(hours, lon));
+      days.push(daylight(hours, zone));
     }
   }
   return {

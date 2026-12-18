@@ -1,8 +1,7 @@
 import { AZIMUTH_BINS, BIN_WIDTH } from './horizon.ts';
 import { sunPosition } from './sun.ts';
 
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
+export const MINUTE = 60_000;
 const MINUTES_PER_DAY = 1440;
 
 export const KEY_DAYS = [
@@ -16,10 +15,17 @@ export type Day = { midnight: number; sunrise: number; altitudes: number[]; bins
 
 export type SunWindow = { late: number; early: number };
 
-export const utcOffset = (lon: number) => Math.round(lon / 15);
+export function clockOffset(zone: string) {
+  const format = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' });
+  return (time: number) => {
+    const name = format.formatToParts(time).find((part) => part.type === 'timeZoneName')?.value;
+    const [, sign, hours, minutes] = name?.match(/([+-])(\d+):(\d+)/) ?? ['', '+', '0', '0'];
+    return (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(minutes));
+  };
+}
 
-export function daySun(day: number, lat: number, lon: number): Day {
-  const midnight = day - utcOffset(lon) * HOUR;
+export function daySun(day: number, lat: number, lon: number, zone: string): Day {
+  const midnight = day - clockOffset(zone)(day) * MINUTE;
   const altitudes: number[] = [];
   const bins: number[] = [];
   let sunrise = -1;

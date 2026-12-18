@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { daySun, KEY_DAYS, packWindows, sunWindow, windowsOn } from './day.ts';
+import { clockOffset, daySun, KEY_DAYS, packWindows, sunWindow, windowsOn } from './day.ts';
 import { AZIMUTH_BINS, BIN_WIDTH } from './horizon.ts';
 
 const LAT = -0.22;
 const LON = -78.51;
+const ZONE = 'America/Guayaquil';
 const [EQUINOX, JUNE] = KEY_DAYS;
-const equinox = daySun(EQUINOX, LAT, LON);
+const equinox = daySun(EQUINOX, LAT, LON, ZONE);
 
 const horizon = (angleAt: (azimuth: number) => number) =>
   Float64Array.from({ length: AZIMUTH_BINS }, (_, bin) => angleAt(bin * BIN_WIDTH));
@@ -21,8 +22,21 @@ test('follows the sun from sunrise to sunset, minute by minute, in local time', 
 });
 
 test('rises north of east in June', () => {
-  const { bins } = daySun(JUNE, LAT, LON);
+  const { bins } = daySun(JUNE, LAT, LON, ZONE);
   assert.ok(bins[0] < 70 / BIN_WIDTH, `${bins[0] * BIN_WIDTH}°`);
+});
+
+test("reads a city's clock, summer time and half hours included", () => {
+  const santiago = clockOffset('America/Santiago');
+  assert.equal(santiago(Date.UTC(2026, 11, 21)), -180);
+  assert.equal(santiago(Date.UTC(2026, 5, 21)), -240);
+  assert.equal(clockOffset('Asia/Kathmandu')(Date.UTC(2026, 0, 1)), 345);
+  assert.equal(clockOffset('UTC')(Date.UTC(2026, 0, 1)), 0);
+});
+
+test('places sunrise on the local clock', () => {
+  const { sunrise } = daySun(JUNE, 40.42, -3.7, 'Europe/Madrid');
+  assert.ok(sunrise > 6 * 60 + 40 && sunrise < 6 * 60 + 55, `${sunrise}`);
 });
 
 test('an open horizon sees the whole day', () => {

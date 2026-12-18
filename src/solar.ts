@@ -1,4 +1,4 @@
-import { utcOffset } from './day.ts';
+import { clockOffset, MINUTE } from './day.ts';
 import { RAD } from './geo.ts';
 import { AZIMUTH_BINS, BIN_WIDTH } from './horizon.ts';
 import { sunPosition } from './sun.ts';
@@ -77,11 +77,11 @@ export function panelsOn(roofArea: number) {
   return Math.floor((roofArea * USABLE_ROOF_SHARE) / PANEL_AREA);
 }
 
-export function daylight(hours: HourlyIrradiance[], lon: number) {
-  const offset = utcOffset(lon);
+export function daylight(hours: HourlyIrradiance[], zone: string) {
+  const offset = clockOffset(zone);
   const shares = new Array<number>(24).fill(0);
   for (const { time, global } of hours) {
-    shares[(new Date(time).getUTCHours() + offset + 24) % 24] += global;
+    shares[new Date(time + offset(time) * MINUTE).getUTCHours()] += global;
   }
   const total = shares.reduce((sum, share) => sum + share, 0);
   return shares.map((share) => share / total);

@@ -19,7 +19,7 @@ export async function loadWindows(url: URL) {
 }
 
 export function sunlight(map: MapLibre, summary: CitySummary, table: Uint16Array) {
-  const { roofs, sun } = summary;
+  const { roofs, sun, zone } = summary;
   const { columns, rows, west, north, step } = sun.ground;
   const places = roofs + columns * rows;
   const days = new Map<number, Day>();
@@ -64,7 +64,7 @@ export function sunlight(map: MapLibre, summary: CitySummary, table: Uint16Array
   function dayOf(index: number) {
     let day = days.get(index);
     if (!day) {
-      day = daySun(sun.days[index], sun.lat, sun.lon);
+      day = daySun(sun.days[index], sun.lat, sun.lon, zone);
       days.set(index, day);
     }
     return day;
