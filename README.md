@@ -198,6 +198,10 @@ The site opens Quito, and lists every city in `cities.json` beside its title; `?
 - PVGIS: © European Union.
 - On the map, terrain from [Mapterhorn](https://mapterhorn.com/attribution) and streets from [OpenFreeMap](https://openfreemap.org), with the OpenMapTiles schema and data © OpenStreetMap contributors.
 
+## How it was built
+
+I built Resolana with [Claude Code](https://claude.com/claude-code). The comparison with PVGIS in [Validation](#validation) is how I check its numbers.
+
 ## License
 
 The code is [MIT](LICENSE).
